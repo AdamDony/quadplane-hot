@@ -1,0 +1,34 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{preamble}
+\input{../paper/numbers_rev}
+\definecolor{chot}{HTML}{C0392B}\definecolor{cp1}{HTML}{F1C40F}\definecolor{cp2}{HTML}{D35400}\definecolor{cp3}{HTML}{7D3C98}\definecolor{cs1}{HTML}{17A2B8}\definecolor{cs2}{HTML}{1F5FA8}
+\pgfplotsset{s0/.style={line width=1.0pt, mark=*, mark size=1.1pt}, s1/.style={line width=0.8pt, dash pattern=on 3pt off 1.5pt, mark=o, mark size=1.1pt}}
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=15mm}, paperaxis, width=6.4cm, height=3.9cm, xmin=0, xmax=10.5, xlabel={environment steps [$10^5$]}]
+\nextgroupplot[ylabel={validation transitions reached}, ymin=0, ymax=1.05, legend to name=rlleg, legend columns=4, legend style={font=\scriptsize, draw=none, fill=none, /tikz/every even column/.append style={column sep=6pt}}]
+\addplot[s0, cp1] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0001_s0_reached] {../figdata/rl_curves.dat}; \addlegendentry{PPO $10^{-4}$, seed 0}
+\addplot[s1, cp1] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0001_s1_reached] {../figdata/rl_curves.dat}; \addlegendentry{seed 1}
+\addplot[s0, cp2] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0003_s0_reached] {../figdata/rl_curves.dat}; \addlegendentry{PPO $3\cdot10^{-4}$, seed 0}
+\addplot[s1, cp2] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0003_s1_reached] {../figdata/rl_curves.dat}; \addlegendentry{seed 1}
+\addplot[s0, cp3] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p001_s0_reached] {../figdata/rl_curves.dat}; \addlegendentry{PPO $10^{-3}$, seed 0}
+\addplot[s1, cp3] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p001_s1_reached] {../figdata/rl_curves.dat}; \addlegendentry{seed 1}
+\addplot[s0, cs1, mark=square*] table[x expr=\thisrow{steps}/1e5, y=sac_lr0p0003_s0_reached] {../figdata/rl_curves.dat}; \addlegendentry{SAC $3\cdot10^{-4}$}
+\addplot[s0, cs2, mark=square*] table[x expr=\thisrow{steps}/1e5, y=sac_lr0p001_s0_reached] {../figdata/rl_curves.dat}; \addlegendentry{SAC $10^{-3}$}
+\draw[chot, line width=1.4pt] (axis cs:0,\rlRefHot) -- (axis cs:10.5,\rlRefHot) node[pos=0.55, anchor=north, font=\tiny, fill=white, inner sep=1pt] {HOT, bare};
+\panel{a}{}
+\nextgroupplot[ylabel={mean time to target [s]}, ymin=0, ymax=21]
+\addplot[s0, cp1] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0001_s0_t] {../figdata/rl_curves.dat};
+\addplot[s1, cp1] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0001_s1_t] {../figdata/rl_curves.dat};
+\addplot[s0, cp2] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0003_s0_t] {../figdata/rl_curves.dat};
+\addplot[s1, cp2] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p0003_s1_t] {../figdata/rl_curves.dat};
+\addplot[s0, cp3] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p001_s0_t] {../figdata/rl_curves.dat};
+\addplot[s1, cp3] table[x expr=\thisrow{steps}/1e5, y=ppo_lr0p001_s1_t] {../figdata/rl_curves.dat};
+\addplot[s0, cs1, mark=square*] table[x expr=\thisrow{steps}/1e5, y=sac_lr0p0003_s0_t] {../figdata/rl_curves.dat};
+\addplot[s0, cs2, mark=square*] table[x expr=\thisrow{steps}/1e5, y=sac_lr0p001_s0_t] {../figdata/rl_curves.dat};
+\draw[chot, line width=1.4pt] (axis cs:0,\rlRefHotT) -- (axis cs:10.5,\rlRefHotT) node[pos=0.02, anchor=south west, font=\tiny] {HOT, bare};
+\panel{b}{}
+\end{groupplot}
+\node[anchor=north, inner sep=1pt] at ($(group c1r1.south west)!0.5!(group c2r1.south east)+(0,-9mm)$) {\pgfplotslegendfromname{rlleg}};
+\end{tikzpicture}
+\end{document}

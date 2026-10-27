@@ -24,7 +24,7 @@ index 498acd9..90d0fa9 100644
  	float _pressure; 	// pressure in Pa at current altitude
  	float _temperature;	// temperature in K at current altitude
  	float _prop_radius;	// propeller radius [m], used to create the slipstream
-+	// optional linear polar of an identified wing (TCST quadplane): C_L = cl0 + cla*alpha, C_D = cd0 + k*C_L^2 below the stall angle,
++	// optional linear polar of an identified wing (this quadplane): C_L = cl0 + cla*alpha, C_D = cd0 + k*C_L^2 below the stall angle,
 +	// blended into the flat-plate post-stall law beyond it
 +	bool _lin_polar{false}; float _lp_cl0{0.f}, _lp_cla{0.f}, _lp_cd0{0.f}, _lp_k{0.f}, _lp_stall{0.f};
  	// float _v_slipstream;	// slipstream velocity [m/s], computed from momentum theory
@@ -90,7 +90,7 @@ index d6227ed..4e19bf3 100644
  
  void Sih::parameters_updated()
  {
-+	// identified polar of the quadplane wing (TCST article, Table II): C_L = 1.141 + 3.12 alpha, C_D = 0.115 + 0.060 C_L^2, stall at 8 deg
++	// identified polar of the quadplane wing (identified model of the aircraft): C_L = 1.141 + 3.12 alpha, C_D = 0.115 + 0.060 C_L^2, stall at 8 deg
 +	// the wing carries 0.075 of the aircraft C_D0 = 0.133; the fuselage, tail and fin plates of the simulator carry the rest
 +	_wing_l.set_linear_polar(1.141f, 3.12f, 0.075f, 0.060f, 10.0f);
 +	_wing_r.set_linear_polar(1.141f, 3.12f, 0.075f, 0.060f, 10.0f);
@@ -118,7 +118,7 @@ index bda4484..8779d4e 100644
 -	static constexpr float SPAN = 0.86f; 	// wing span [m]
 -	static constexpr float MAC = 0.21f; 	// wing mean aerodynamic chord [m]
 -	static constexpr float RP = 0.1f; 	// radius of the propeller [m]
-+	static constexpr float SPAN = 2.0f; 	// wing span [m] (quadplane of the TCST article)
++	static constexpr float SPAN = 2.0f; 	// wing span [m] (this quadplane)
 +	static constexpr float MAC = 0.292f; 	// wing mean aerodynamic chord [m]
 +	static constexpr float RP = 0.19f; 	// radius of the propeller [m]
  	static constexpr float FLAP_MAX = M_PI_F / 12.0f; // 15 deg, maximum control surface deflection

@@ -6,7 +6,7 @@ METRICS = ["t_target", "energy_Wh", "lf_min", "al_max_deg", "viol_pct"]; BETTER 
 def load_all():
     rows = []
     for f in glob.glob(os.path.join(RES, "*.json")):
-        if os.path.basename(f) in ("timing.json", "stats.json"): continue
+        if os.path.basename(f) in ("timing.json", "stats.json") or os.path.basename(f).startswith("old_"): continue
         d = json.load(open(f))
         if isinstance(d, list): rows += [x for x in d if isinstance(x, dict) and "ctrl" in x]
     return rows

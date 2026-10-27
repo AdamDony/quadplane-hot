@@ -1,0 +1,12 @@
+\begin{tabular}{lcccccc}\toprule
+ & learning & & steps & \multicolumn{3}{c}{best validation checkpoint}\\\cmidrule(lr){5-7}
+ algorithm & rate & seed & [$10^6$] & reached & mean $t$ [s] & viol.\ [\%]\\\midrule
+ PPO & $1\cdot10^{-4}$ & 0 & 1.0 & 0.80 & 11.5 & 6.49\\
+ PPO & $1\cdot10^{-4}$ & 1 & 1.0 & 0.55 & 12.1 & 87.64\\
+ PPO & $3\cdot10^{-4}$ & 0 & 1.0 & 1.00 & 4.3 & 0.00\\
+ PPO & $3\cdot10^{-4}$ & 1 & 1.0 & 0.50 & 11.2 & 95.64\\
+ PPO & $1\cdot10^{-3}$ & 0 & 1.0 & 0.70 & 9.8 & 10.44\\
+ PPO & $1\cdot10^{-3}$ & 1 & 1.0 & 0.50 & 11.2 & 97.19\\
+ SAC & $3\cdot10^{-4}$ & 0 & 0.3 & 0.75 & 8.7 & 0.00\\
+ SAC & $1\cdot10^{-3}$ & 0 & 0.3 & 0.90 & 5.8 & 0.33\\
+\bottomrule\end{tabular}

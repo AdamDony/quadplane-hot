@@ -1,0 +1,12 @@
+{
+ "hot_nofilter": {
+  "reached": 1.0,
+  "t_mean_capped": 5.502500000000001,
+  "viol_pct": 2.5625
+ },
+ "hot": {
+  "reached": 0.95,
+  "t_mean_capped": 6.817500000000001,
+  "viol_pct": 0.0
+ }
+}

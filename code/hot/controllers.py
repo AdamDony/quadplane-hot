@@ -51,8 +51,8 @@ class GSPID(Base):
         u = self.clip(np.array([thsp, Tcc, Trc])); self.u_prev = u; return u
 class HOTController(Base):
     """the trained network with the sliding window and the backup safety filter"""
-    def __init__(self, net, use_filter=True, reduced=True, n_samples=64):
-        self.net = net.eval(); self.L = net.L; self.use_filter = use_filter; self.F = bsf.Filter(n_samples=n_samples, reduced=reduced) if use_filter else None
+    def __init__(self, net, use_filter=True, reduced=True, n_samples=64, **fkw):
+        self.net = net.eval(); self.L = net.L; self.use_filter = use_filter; self.F = bsf.Filter(n_samples=n_samples, reduced=reduced, **fkw) if use_filter else None
     def reset(self, x0, u0, rho_t):
         super().reset(x0, u0, rho_t); self.xw = np.tile(x0, (self.L, 1)); self.uw = np.tile(u0, (self.L, 1)); self.x_last = x0.copy(); self.u_last = u0.copy(); self.first = True
         if self.F is not None: self.F.reset()
@@ -66,10 +66,17 @@ class HOTController(Base):
         if self.F is not None: u, act = self.F(x, self.u_prev, u, gd, vd)
         self.uw = np.vstack([self.uw[1:], u[None]]); self.u_prev = u; self.x_last = x.copy(); self.u_last = u.copy(); return u
 class RLController(Base):
-    """Stable-Baselines3 policy with the environment's observation window"""
-    def __init__(self, model, L=8): self.model = model; self.L = L
-    def reset(self, x0, u0, rho_t): super().reset(x0, u0, rho_t); self.xw = np.tile(x0, (self.L, 1)); self.uw = np.tile(u0, (self.L, 1))
+    """Stable-Baselines3 policy with the environment's observation window, optionally wrapped by the lift-safety module"""
+    def __init__(self, model, L=8, use_filter=False, reduced=True, n_samples=64, **fkw):
+        self.model = model; self.L = L; self.F = bsf.Filter(n_samples=n_samples, reduced=reduced, **fkw) if use_filter else None
+    def reset(self, x0, u0, rho_t):
+        super().reset(x0, u0, rho_t); self.xw = np.tile(x0, (self.L, 1)); self.uw = np.tile(u0, (self.L, 1)); self.x_last = x0.copy(); self.u_last = u0.copy(); self.first = True
+        if self.F is not None: self.F.reset()
     def step(self, x, gd, rho_t, vd=0.0):
         from .rl_env import XS, US
+        if self.F is not None and not self.first: self.F.observe(self.x_last, self.u_last, x)
+        self.first = False
         self.xw = np.vstack([self.xw[1:], x[None]]); obs = np.clip(np.concatenate([(self.xw / XS).ravel(), (self.uw / US).ravel(), [rho_t / 10.0]]).astype(np.float32), -10, 10)
-        a, _ = self.model.predict(obs, deterministic=True); u = self.clip(self.u_prev + PL.DU * np.clip(a, -1, 1)); self.uw = np.vstack([self.uw[1:], u[None]]); self.u_prev = u; return u
+        a, _ = self.model.predict(obs, deterministic=True); u = self.clip(self.u_prev + PL.DU * np.clip(a, -1, 1))
+        if self.F is not None: u, act = self.F(x, self.u_prev, u, gd, vd)
+        self.uw = np.vstack([self.uw[1:], u[None]]); self.u_prev = u; self.x_last = x.copy(); self.u_last = u.copy(); return u

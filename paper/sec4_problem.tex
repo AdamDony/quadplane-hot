@@ -1,35 +1,49 @@
 \section{Problem formulation}\label{sec:problem}
+This section states the scope, the plant family with its uncertain parameters, the constraints that define a safe hand-off and the objectives of the controller.
+\subsection{Scope}
+The hand-off takes place in the vertical plane: the aircraft accelerates or decelerates along a nearly straight path while the weight passes between the rotors and the wing. The autopilot holds the bank angle and the heading during the hand-off and keeps doing so in every flight mode. The controller of this article therefore acts on the longitudinal motion only. Its commands are the pitch setpoint of the autopilot attitude loop and the thrust commands of the pusher and of the four rotors together. Section~\ref{sec:sixdof} returns to the lateral motion.
+
 \subsection{Plant family}
-With $\bar q=\tfrac12\rho V^2$, $C_L=C_{L0}+C_{L\alpha}\alpha$, $L=\bar qSC_L$ and $D=\bar qS(C_{D0}+kC_L^2)$, the state $x=(V,\gamma,\theta,T_{\mathrm c},T_{\mathrm r})$ and the input $u=(\thsp,T^{\mathrm c}_{\mathrm c},T^{\mathrm c}_{\mathrm r})$ obey
+The aircraft has the mass $m$ and a wing of area $S$, and $g$ is the gravitational acceleration. With the air density $\rho_{\mathrm{air}}$, the dynamic pressure is $\bar q=\tfrac12\rho_{\mathrm{air}}V^2$, the wing lift is $L_{\mathrm w}=\bar qSC_L$ and the wing drag is $D=\bar qS(C_{D0}+KC_L^2)$. The state collects the airspeed, the flight-path angle, the pitch and the two thrusts, $x=(V,\gamma,\theta,T_{\mathrm c},T_{\mathrm r})$, and the input collects the pitch setpoint and the two thrust commands, $u=(\thsp,T^{\mathrm c}_{\mathrm c},T^{\mathrm c}_{\mathrm r})$. They obey
 \begin{subequations}\label{eq:model}
 \begin{align}
 m\dot V&=T_{\mathrm c}\cos\alpha-D-T_{\mathrm r}\sin\alpha-mg\sin\gamma,\label{eq:V}\\
-mV\dot\gamma&=L+T_{\mathrm c}\sin\alpha+T_{\mathrm r}\cos\alpha-mg\cos\gamma,\label{eq:gam}\\
-\dot\theta&=\kappa(\gth\thsp-\theta),\qquad\dot T_i=\lambda_i(\beta_iT^{\mathrm c}_i-T_i),\ i\in\{\mathrm c,\mathrm r\}.\label{eq:fast}
+mV\dot\gamma&=L_{\mathrm w}+T_{\mathrm c}\sin\alpha+T_{\mathrm r}\cos\alpha-mg\cos\gamma,\label{eq:gam}\\
+\dot\theta&=\kappa(\gth\thsp-\theta),\label{eq:th}\\
+\dot T_i&=\lambda_i(\beta_iT^{\mathrm c}_i-T_i),\qquad i\in\{\mathrm c,\mathrm r\}.\label{eq:fast}
 \end{align}
 \end{subequations}
-The parameter vector $\vartheta=(C_{L0},C_{L\alpha},C_{D0},k,\kappa,\gth,\lambda_{\mathrm c},\lambda_{\mathrm r},\beta_{\mathrm c},\beta_{\mathrm r})$ is unknown to the controller and lies in the box $\Theta=\prod_i[\underline\vartheta_i,\overline\vartheta_i]$ identified from the flight log (Section~\ref{sec:platform}, Table~\ref{tab:box}); it may differ from one airframe or one flight to the next but is constant during a hand-off. The commands are sampled every $\Delta=\SI{50}{ms}$ and held; $F(x,u;\vartheta)$ denotes the exact one-step map of \eqref{eq:model}. A vertical gust $w$ enters as an angle-of-attack perturbation $\arctan(w/V)$ and the autopilot delivers the state with bounded error $|e_k|\le\varepsilon$.
+The first two equations are the force balance along and normal to the velocity. The third is the autopilot attitude loop with rate $\kappa$ and gain $\gth$. The last are the pusher and rotor lags with rates $\lambda_{\mathrm c},\lambda_{\mathrm r}$ and gains $\beta_{\mathrm c},\beta_{\mathrm r}$, which express the error of the command-to-thrust maps. The ten parameters
+\begin{equation*}
+\vartheta=(C_{L0},C_{L\alpha},C_{D0},K,\kappa,\gth,\lambda_{\mathrm c},\lambda_{\mathrm r},\beta_{\mathrm c},\beta_{\mathrm r})
+\end{equation*}
+are unknown to the controller. They lie in the box $\Theta=\prod_i[\underline\vartheta_i,\overline\vartheta_i]$ identified from flight data (Section~\ref{sec:platform}, Table~\ref{tab:box}). They may differ from one airframe or one flight to the next and are constant during a hand-off.
+
+The commands are sampled every $\Delta=\SI{50}{ms}$ and held between samples; $F(x,u;\vartheta)$ denotes the exact one-step map of \eqref{eq:model} over one period. The controller sees the state $x_k$ delivered by the autopilot. The delivered states follow the one-step map up to a residual $\nu_k$, bounded componentwise by $\bar\nu$, which collects the error of the estimator and of the model:
+\begin{equation}\label{eq:meas}
+x_{k+1}=F(x_k,u_k;\vartheta)+\nu_k,\qquad|\nu_k|\le\bar\nu.
+\end{equation}
+A vertical gust $w_{\mathrm g}$ changes the angle of attack seen by the wing by $\arctan(w_{\mathrm g}/V)$; $F(x,u;\vartheta,w_{\mathrm g})$ is the one-step map with the gust held over the period. Gusts are used in training and in the experiments. The set-membership update of Section~\ref{sec:analysis} covers every residual within $\bar\nu$, and its safety theorem assumes exact states, $\nu_k=0$. A gust makes the residual nonzero, because the rollouts of the module do not include it, so Section~\ref{sec:robust} reports the behaviour under gusts as an experiment.
 
 \subsection{Constraints and the lift fraction}
-The operating region and the input set are
-\begin{align}
-\mathcal X&=\{x:\ V\ge V_{\min},\ \gamma\in[\underline\gamma,\overline\gamma],\ \theta\in[\underline\theta,\overline\theta],\ \alpha\le\bar\alpha\},\label{eq:X}\\
-\mathcal U&=[-\bar\theta_{\mathrm{sp}},\bar\theta_{\mathrm{sp}}]\times[0,\overline T_{\mathrm c}]\times[0,\overline T_{\mathrm r}],\nonumber\\ \mathcal U_k&=\{u\in\mathcal U:\ |u_i-u_{i,k-1}|\le\bar\delta_i\},\label{eq:U}
-\end{align}
-the step bounds $\bar\delta$ expressing the rate limits of the attitude setpoint and of the two thrust commands. The lift fraction
+The lift fraction
 \begin{equation}\label{eq:lf}
-\lf(x;\vartheta)=\frac{L+T_{\mathrm c}\sin\alpha+T_{\mathrm r}\cos\alpha}{mg\cos\gamma}
+\Lambda(x;\vartheta)=\frac{L_{\mathrm w}+T_{\mathrm c}\sin\alpha+T_{\mathrm r}\cos\alpha}{mg\cos\gamma}
 \end{equation}
-is the share of the weight carried by wing and rotors together; the hand-off is safe when $\lf\ge1-K_L$ at every sampling instant, with $K_L$ the largest transient deficit tolerated, and the sink rate $\dot\gamma$ from \eqref{eq:gam} stays above $-\dot\gamma_{\lim}$. The eight margins
+is the share of the weight carried by wing and rotors together. When $\Lambda=1$ the flight path holds; when $\Lambda<1$ the aircraft sinks. The hand-off is safe when the following conditions hold. The lift fraction stays above $1-K_L$, with $K_L$ the largest transient deficit tolerated, and the angle of attack stays below its bound $\bar\alpha$. The pitch stays between its bounds $\underline\theta$ and $\overline\theta$, and the flight path between $\underline\gamma$ and $\overline\gamma$. The flight-path rate $\dot\gamma$ of \eqref{eq:gam} stays above the sink-rate limit $-\dot\gamma_{\lim}$, and the airspeed stays above $V_{\min}$. The eight margins
 \begin{equation}\label{eq:c}
-\begin{aligned}c(x;\vartheta)=\big(&\lf-(1-K_L),\ \bar\alpha-\alpha,\ \overline\theta-\theta,\ \theta-\underline\theta,\\ &\overline\gamma-\gamma,\ \gamma-\underline\gamma,\ \dot\gamma+\dot\gamma_{\lim},\ V-V_{\min}\big)\end{aligned}
+\begin{aligned}c(x;\vartheta)=\big(&\Lambda-(1-K_L),\ \bar\alpha-\alpha,\ \overline\theta-\theta,\ \theta-\underline\theta,\\ &\overline\gamma-\gamma,\ \gamma-\underline\gamma,\ \dot\gamma+\dot\gamma_{\lim},\ V-V_{\min}\big)\end{aligned}
 \end{equation}
-collect the constraints; $c\ge0$ means all of them hold.
+collect these constraints; $c\ge0$ means that all of them hold. With the largest pitch setpoint $\bar\theta_{\mathrm{sp}}$ and the largest thrust commands $\overline T_{\mathrm c}$ and $\overline T_{\mathrm r}$, the inputs lie in the box $\mathcal U=[-\bar\theta_{\mathrm{sp}},\bar\theta_{\mathrm{sp}}]\times[0,\overline T_{\mathrm c}]\times[0,\overline T_{\mathrm r}]$, and each command may change by at most $\bar\delta_i$ per period,
+\begin{equation}\label{eq:U}
+\mathcal U_k=\{u\in\mathcal U:\ |u_i-u_{i,k-1}|\le\bar\delta_i,\ i\in\{\theta,\mathrm c,\mathrm r\}\}.
+\end{equation}
 
 \subsection{Objectives}
-A hand-off is a change of the target airspeed $\rho_{\mathrm t}$ from the hover-exit value $\rho_0$ to the cruise value $\rho_{\mathrm c}$ (front transition) or back, with the trim $x^{\mathrm t}(\rho_{\mathrm t})$ of the nominal plant as the destination. The controller reads the window $\mathsf w_k=(x_{k-L+1},u_{k-L},\dots,x_k,u_{k-1})$ and the target, and must, for every $\vartheta\in\Theta$:
+A front transition changes the target airspeed $\rho_{\mathrm t}$ from the hover-exit value $\rho_0=\SI{6}{m/s}$ to the cruise value $\rho_{\mathrm c}=\SI{15}{m/s}$; a back transition does the reverse. The destination is the trim $x^{\mathrm t}(\rho_{\mathrm t})$ of the nominal plant. The controller reads the window $\mathsf w_k=(x_{k-L+1},u_{k-L},\dots,x_k,u_{k-1})$ of the last $L$ samples and the target, and it must, for every $\vartheta\in\Theta$:
 \begin{enumerate}[label=P\arabic*,leftmargin=2.2em]
 \item keep $c(x_k;\vartheta)\ge0$ and $u_k\in\mathcal U_k$ at every sampling instant (safety for the whole family);
-\item drive $V_k$ to within $\pm\SI{0.3}{m/s}$ of $\rho_{\mathrm t}$ and $x_k$ to a neighbourhood of $x^{\mathrm t}(\rho_{\mathrm t})$ (convergence);
-\item do so with a single set of weights, without being told $\vartheta$ and without online identification (generalisation across the family), in a time and with an energy competitive with controllers that know the plant.
+\item bring $V_k$ to within \SI{0.3}{m/s} of $\rho_{\mathrm t}$ and $x_k$ to a neighbourhood of $x^{\mathrm t}(\rho_{\mathrm t})$ (convergence);
+\item do so with one set of weights, without being told $\vartheta$ and without a separate identification stage (generalisation across the family), in a time and with an energy that compare well with controllers that know the plant.
 \end{enumerate}
+A transition is counted as successful when the airspeed enters the band $|V-\rho_{\mathrm t}|\le\SI{0.3}{m/s}$ within \SI{20}{s}; the time of entry is the time to target.

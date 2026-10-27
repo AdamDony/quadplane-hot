@@ -1,0 +1,10 @@
+\begin{tabular}{llcccccc}\toprule
+ & & \multicolumn{3}{c}{bare policy} & \multicolumn{3}{c}{with the module}\\\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+ architecture & training & reached & median $t$ [s] & viol.\ [\%] & reached & median $t$ [s] & interv.\ [\%]\\\midrule
+ MLP & model & 0.97 & 4.4 & 0.09 & 0.96 & 5.1 & 6.60\\
+ LSTM & model & 0.85 & 6.2 & 0.05 & 0.82 & 6.2 & 5.01\\
+ transformer (HOT) & model & 0.98 & 4.7 & 1.59 & 0.89 & 4.9 & 1.65\\
+ transformer, \SI{15}{s} horizon & model & 0.93 & 4.8 & 7.39 & 0.73 & 7.6 & 4.92\\
+ MLP (PPO) & reward & 0.91 & 4.2 & 1.36 & 0.90 & 4.9 & 5.51\\
+ MLP (SAC) & reward & 0.96 & 4.3 & 0.20 & 0.96 & 4.6 & 11.58\\
+\bottomrule\end{tabular}

@@ -19,11 +19,15 @@ for f in glob.glob(os.path.join(RES, "traj_*.npz")):
 print("figdata exported:", len(os.listdir(FD)), "files")
 # ---- campaign results: cross-plant box statistics, gust and noise sweeps, outbox ----
 rows = []
-for f in glob.glob(os.path.join(RES, "*.json")):
-    if os.path.basename(f) in ("timing.json", "stats.json"): continue
-    d = json.load(open(f))
-    if isinstance(d, list): rows += [x for x in d if isinstance(x, dict) and "ctrl" in x]
-ctrls = ["threshold", "schedule", "gspid", "mpc", "mlp", "lstm", "hot_nofilter", "ppo", "sac", "hot"]
+for f in sorted(glob.glob(os.path.join(RES, "*.json"))):
+    if os.path.basename(f) in ("timing.json", "stats.json") or os.path.basename(f).startswith("old_"): continue
+    try: d = json.load(open(f))
+    except Exception: continue
+    if isinstance(d, list): rows += [x for x in d if isinstance(x, dict) and "ctrl" in x and "cell" in x]
+_u = {}
+for x in rows: _u[(x["ctrl"], x["cell"], x["rho0"], x.get("plant_id", -1), x.get("seed", 0))] = x
+rows = list(_u.values())
+ctrls = ["threshold", "schedule", "gspid", "mpc", "mlp_f", "lstm_f", "ppo_f", "sac_f", "hot_nofilter", "ppo", "sac", "hot"]
 metrics = ["t_target", "energy_Wh", "lf_min", "al_max_deg", "viol_pct"]
 def box(v):
     v = np.array(v, float); v = v[np.isfinite(v)]

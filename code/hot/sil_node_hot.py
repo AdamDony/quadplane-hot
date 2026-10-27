@@ -119,7 +119,7 @@ def run(mode, link, log_dir, u_init, xh_init, w_rho=None, t_hold=4.0, t_max=30.0
     """front: hover-exit trim (6 m/s) -> cruise (15 m/s); back: cruise -> hover-exit trim, flown by HOT with the lift-safety module.
     Paced by the autopilot's 100 Hz attitude stream (simulation time); the command is updated every DP and held between updates."""
     rho_t = RHOC if mode == "front" else RHO0; rho_start = RHO0 if mode == "front" else RHOC
-    ctrl = C.HOTController(load_hot(tag), use_filter=use_filter, reduced=True, n_samples=32)
+    ctrl = C.HOTController(load_hot(tag), use_filter=use_filter, reduced=True, n_samples=int(os.environ.get("HOT_SAMPLES", "64")))
     xh = xh_init.copy(); v0 = u_init.copy(); ok = True; log = dict(t=[], x=[], u=[], xh=[], ok=[], alt=[], t_upd=[], t_sim_upd=[], n_upd=0, interv=[])
     ctrl.reset(xh.copy(), v0.copy(), rho_t)
     yaw0 = link.state()[5]; t0 = link.tick(); k = 0; t_last = -1e9; gam_prev = None; gd_f = 0.0; V_prev = None; vd_f = 0.0
@@ -196,7 +196,7 @@ def main():
         print(f"== HOT {mode} transition"); lg = run(mode, link, a.log, u0, xh0); logs[mode] = lg
         tu = lg["t_upd"] * 1e3; tsu = lg["t_sim_upd"] * 1e3; print(f"  done: t_target={lg.get('t_done')} s, updates={lg['n_upd']}, wall update time mean {tu.mean():.1f} ms max {tu.max():.1f} ms, sim-time latency mean {tsu.mean():.1f} ms, stats={lg['stats']}")
         np.savez(os.path.join(a.log, f"sil_{mode}.npz"), **{k: v for k, v in lg.items() if isinstance(v, np.ndarray)})
-        json.dump(dict(t_done=lg.get("t_done"), n_upd=lg["n_upd"], upd_ms_mean=float(tu.mean()), upd_ms_max=float(tu.max()), sim_latency_ms_mean=float(tsu.mean()), stats=lg["stats"]), open(os.path.join(a.log, f"sil_{mode}.json"), "w"), indent=1)
+        json.dump(dict(t_done=lg.get("t_done"), speed=float(os.environ.get("PX4_SIM_SPEED_FACTOR", os.environ.get("SPEED", "nan"))), n_upd=lg["n_upd"], upd_ms_mean=float(tu.mean()), upd_ms_p99=float(np.percentile(tu, 99)), upd_ms_max=float(tu.max()), sim_latency_ms_mean=float(tsu.mean()), stats=lg["stats"]), open(os.path.join(a.log, f"sil_{mode}.json"), "w"), indent=1)
         if mode == "front" and len(modes) > 1: u0, xh0 = fly_to_trim(link, RHOC, 50.0, yaw0, 15.0)
     print("landing (disarm) ..."); link.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 21196)
 

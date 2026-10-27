@@ -1,0 +1,36 @@
+{
+ "decisions": 800,
+ "same": 800,
+ "episodes": [
+  {
+   "cell": "nominal",
+   "plant": -1,
+   "rho0": 6.0,
+   "identical": true
+  },
+  {
+   "cell": "nominal",
+   "plant": -1,
+   "rho0": 15.0,
+   "identical": true
+  },
+  {
+   "cell": "cross",
+   "plant": 4,
+   "rho0": 6.0,
+   "identical": true
+  },
+  {
+   "cell": "cross",
+   "plant": 17,
+   "rho0": 15.0,
+   "identical": true
+  },
+  {
+   "cell": "cross",
+   "plant": 3,
+   "rho0": 15.0,
+   "identical": true
+  }
+ ]
+}

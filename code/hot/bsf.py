@@ -1,8 +1,9 @@
 """Backup safety filter (predictive lift-safety module): a robust backup manoeuvre is rolled out from the predicted
 next state for a set of plants (vertices of the box plus samples); the network command is accepted if every rollout
 satisfies the constraints and ends in the terminal set, otherwise the command is moved towards the backup command."""
-import itertools, numpy as np
+import itertools, os, time, numpy as np
 from . import plant as PL
+USE_FAST = os.environ.get("HOT_FAST", "1") == "1"      # compiled certificate (identical decisions, see bsf_fast)
 DT = PL.DT; M, G, S, RHO = PL.M, PL.G, PL.S, PL.RHO
 lo = {k: PL.BOX[k][0] for k in PL.KEYS}; hi = {k: PL.BOX[k][1] for k in PL.KEYS}
 # backup law constants
@@ -71,11 +72,14 @@ MARGIN = np.array([0.02, np.radians(0.25), np.radians(0.5), np.radians(0.5), np.
 class Filter:
     """backup safety filter over a finite plant set; plants inconsistent with the observed transitions are discarded
     (set-membership), which keeps the shift argument valid for every retained plant."""
-    def __init__(self, n_samples=256, seed=0, horizon=H_BACKUP, reduced=False, consistency=True):
-        self.P0 = plant_set(n_samples, seed, reduced); self.n0 = len(self.P0["CL0"]); self.H = horizon; self.consistency = consistency
-        self.reset()
+    def __init__(self, n_samples=256, seed=0, horizon=H_BACKUP, reduced=False, consistency=True, deadline_ms=None, gust_bound=0.0):
+        self.P0 = plant_set(n_samples, seed, reduced); self.H = horizon; self.consistency = consistency; self.deadline_ms = deadline_ms
+        self.gust_rollout = float(gust_bound); self.eps = EPS_CONS.copy()
+        if self.gust_rollout > 0:      # gust-aware module: every plant is rolled out with a constant vertical gust of +w and -w, the consistency bound grows by the one-step gust effect
+            self.P0 = {k: np.concatenate([v, v]) for k, v in self.P0.items()}; self.eps = EPS_CONS + gust_eps(self.gust_rollout)
+        self.n0 = len(self.P0["CL0"]); self.reset()
     def reset(self):
-        self.alive = np.ones(self.n0, bool); self.stats = dict(checks=0, interventions=0, unverified_backup=0, steps=0); self.pending = None
+        self.alive = np.ones(self.n0, bool); self.stats = dict(checks=0, interventions=0, unverified_backup=0, steps=0, certificates=0, deadline_hits=0); self.pending = None; self.times = []
     @property
     def P(self): return {k: v[self.alive] for k, v in self.P0.items()}
     @property
@@ -84,9 +88,15 @@ class Filter:
         """discard plants whose one-step prediction from (x_prev, u_prev) is inconsistent with the observed x_now"""
         if not self.consistency: return
         X = np.repeat(x_prev[None], self.n0, 0); U = np.repeat(u_prev[None], self.n0, 0)
-        Xp = PL.step(X, U, self.P0); dev = np.abs(Xp - x_now[None]) / EPS_CONS[None]; ok = dev.max(1) <= 1.0
+        Xp = PL.step(X, U, self.P0); dev = np.abs(Xp - x_now[None]) / self.eps[None]; ok = dev.max(1) <= 1.0
         if (ok & self.alive).sum() >= max(32, self.n0 // 10): self.alive &= ok
     def check(self, x, u_prev, u):
+        self.stats["certificates"] += 1
+        if USE_FAST:
+            from . import bsf_fast
+            return bsf_fast.check(self, x, u_prev, u)
+        return self.check_numpy(x, u_prev, u)
+    def check_numpy(self, x, u_prev, u):
         P = self.P; n = self.n
         X = np.repeat(x[None], n, 0); U = np.repeat(u[None], n, 0)
         X = PL.step(X, U, P, sub=SUB); margin = (constraints(X, P) - MARGIN).min(); Uprev = U
@@ -97,25 +107,46 @@ class Filter:
             Ub = backup(X, Uprev, gamma_dot(X, P), V_dot(X, P)); X = PL.step(X, Ub, P, sub=SUB); Uprev = Ub; margin = min(margin, (constraints(X, P) - MARGIN).min())
         tm = terminal(X, P).min(); return (margin >= 0) and (tm >= 0), min(margin, tm)
     def __call__(self, x, u_prev, u_nn, gd_meas, vd_meas, n_bisect=3):
+        t0 = time.perf_counter(); u, act = self._filter(x, u_prev, u_nn, gd_meas, vd_meas, n_bisect, t0); self.times.append(1e3 * (time.perf_counter() - t0)); return u, act
+    def _late(self, t0):
+        """deadline reached: no further certificate is started (a certified command is always at hand, Lemma rf)"""
+        if self.deadline_ms is None: return False
+        if 1e3 * (time.perf_counter() - t0) > self.deadline_ms: self.stats["deadline_hits"] += 1; return True
+        return False
+    def _filter(self, x, u_prev, u_nn, gd_meas, vd_meas, n_bisect, t0):
         self.stats["checks"] += 1; self.stats["steps"] += 1
         ok, _ = self.check(x, u_prev, u_nn)
         if ok: return u_nn.copy(), False
         self.stats["interventions"] += 1
+        ub = backup(x[None], u_prev[None], np.array([gd_meas]), np.array([vd_meas]))[0]
+        if self._late(t0): return ub, True
         # first choice: the network's increment scaled down towards holding the previous command (mildest intervention)
         if self.check(x, u_prev, u_prev)[0]:
             lam_lo, lam_hi = 0.0, 1.0
             for _ in range(n_bisect):
+                if self._late(t0): break
                 lam = 0.5 * (lam_lo + lam_hi); u = u_prev + lam * (u_nn - u_prev)
                 if self.check(x, u_prev, u)[0]: lam_lo = lam
                 else: lam_hi = lam
             return u_prev + lam_lo * (u_nn - u_prev), True
         # second choice: the segment towards the backup command; last resort the backup itself (Lemma: recursive feasibility)
-        ub = backup(x[None], u_prev[None], np.array([gd_meas]), np.array([vd_meas]))[0]
+        if self._late(t0): return ub, True
         okb, mb = self.check(x, u_prev, ub)
         if not okb: self.stats["unverified_backup"] += 1; return ub, True
         lam_lo, lam_hi = 0.0, 1.0
         for _ in range(n_bisect):
+            if self._late(t0): break
             lam = 0.5 * (lam_lo + lam_hi); u = ub + lam * (u_nn - ub)
             if self.check(x, u_prev, u)[0]: lam_lo = lam
             else: lam_hi = lam
         return ub + lam_lo * (u_nn - ub), True
+def gust_eps(w):
+    """one-step deviation of (V, gamma, theta, Tc, Tr) caused by a vertical gust of at most w [m/s] over the flight envelope,
+    added to the consistency bound of the gust-aware module (computed over the box and the airspeed range)"""
+    P = PL.sample_box(400, np.random.default_rng(5)); dev = np.zeros(5)
+    for V in np.linspace(5.0, 17.0, 13):
+        for al in np.radians([-8.0, -4.0, 0.0, 4.0]):
+            x = np.repeat(np.array([[V, 0.0, al, 10.0, 40.0]]), 400, 0); u = np.repeat(np.array([[al, 10.0, 40.0]]), 400, 0)
+            x0 = PL.step(x, u, P); 
+            for g in (w, -w): dev = np.maximum(dev, np.abs(PL.step(x, u, P, gust=np.full(400, g)) - x0).max(0))
+    return dev

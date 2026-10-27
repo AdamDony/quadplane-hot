@@ -16,7 +16,7 @@ def make(name, use_filter=True):
         from hot.mpc_baseline import MPCController; return MPCController(iters=3)
     if name in ("ppo", "sac"):
         from stable_baselines3 import PPO, SAC; from hot.rl_env import HandoffEnv
-        model = (PPO if name == "ppo" else SAC).load(os.path.join(RUNS, "ppo_seed1" if name == "ppo" else "sac_seed0")); return C.RLController(model)
+        model = (PPO if name == "ppo" else SAC).load(os.path.join(RUNS, "ppo_tuned" if name == "ppo" else "sac_tuned")); return C.RLController(model)
     raise ValueError(name)
 def cells(which, n_plants=100, seed=0):
     rng = np.random.default_rng(seed); out = []

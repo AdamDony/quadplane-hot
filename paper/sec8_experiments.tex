@@ -1,33 +1,35 @@
 \section{Experiments}\label{sec:experiments}
-\subsection{Set-up, baselines, metrics and statistics}
-Every controller runs in the same loop: the plant \eqref{eq:model} with the true parameters, the state delivered with the noise of Table~\ref{tab:noise} scaled by the noise level of the cell, the commands sampled every \SI{50}{ms} and rate-limited, \SI{20}{s} of simulation. Table~\ref{tab:controllers} lists the nine controllers. The threshold rule (THR) reproduces the autopilot logic; the fixed lift-sharing schedule (SCH) follows the nominal trim of the current airspeed with a pusher loop on the airspeed and a rotor loop on the flight-path rate; the gain-scheduled PID (GS-PID) schedules its gains on the airspeed; the model predictive controller (MPC) solves a nominal-model tracking problem on a \SI{4}{s} horizon by sequential conic programming; the feed-forward (MLP) and recurrent (LSTM) policies use the bounded head of HOT and are trained by the same physics-informed procedure; HOT$-$LSM is the transformer without the safety module; PPO~\cite{Schulman2017} and SAC~\cite{Haarnoja2018} are trained with Stable-Baselines3~\cite{Raffin2021} on the same plant family with the negative of \eqref{eq:loss} as the reward. Metrics: the time to the target airspeed (first entry within \SI{0.3}{m/s}), the energy of the identified power model, the minimum lift fraction, the maximum angle of attack, the extreme flight-path angles and the minimum sink rate, the percentage of samples with a violated constraint, the intervention rate of the safety module and the wall time per update. Statistics: mean and standard deviation over plants and seeds, the Wilcoxon signed-rank test at $p<0.05$ against HOT ($+/=/-$ counts of the cells in which HOT is better, equal or worse) and the Friedman mean rank~\cite{Demsar2006}.
+This section tests HOT in the order of the claims. It starts with the set-up and the training, flies the identified plant and the unseen plants, separates the contributions of the module, the training and the architecture, and then moves away from the identified box, to recorded flight states and to the autopilot firmware. Ablations, an analysis of the context token, the update times and the extension to six degrees of freedom close the section.
+\subsection{Set-up, controllers and statistics}\label{sec:setup}
+Every controller runs in the same loop. The plant \eqref{eq:model} has the true parameters, the state is delivered with the noise of Table~\ref{tab:noise} scaled by the noise level of the experiment, and the commands are sampled every \SI{50}{ms} and limited by the step bounds. Each run covers \SI{20}{s} of simulated flight. Unless an experiment states otherwise, the state is delivered without noise and without gusts, and every transition starts from the trim of the nominal plant at the start airspeed, which is the command the autopilot holds before the hand-off. Table~\ref{tab:controllers} lists the controllers. The threshold rule (THR) reproduces the autopilot logic. The fixed lift-sharing schedule (SCH) follows the nominal trim of the current airspeed with a pusher loop on the airspeed and a rotor loop on the flight-path rate. The gain-scheduled PID (GS-PID) schedules its gains on the airspeed. The model predictive controller (MPC) solves a tracking problem for the nominal model on a \SI{4}{s} horizon by warm-started sequential conic programming with three iterations per update, in the manner of real-time iteration schemes~\cite{Diehl2005}. The feed-forward (MLP) and recurrent (LSTM) policies use the bounded head of HOT and the same physics-informed training for the same number of iterations, with a horizon that grows to \SI{15}{s} and without the plant head. PPO~\cite{Schulman2017} and SAC~\cite{Haarnoja2018} are trained with Stable-Baselines3~\cite{Raffin2021} on the same plant family, gusts and noise, with the negative of the terms of \eqref{eq:loss} as the reward; their learning rates were selected in a tuning study with two seeds per setting for PPO and one for SAC (Section~\ref{sec:trainres}). Every learned policy is evaluated bare and with the lift-safety module, which separates the contribution of the module from that of the policy.
+
+The metrics are the time to target, the success rate within \SI{20}{s}, the energy of the identified power model, the minimum lift fraction, the maximum angle of attack, the percentage of samples with a violated constraint, and the intervention rate of the module. A transition that does not reach the target within \SI{20}{s} has a censored time to target: the time is known only to exceed \SI{20}{s}. Because every transition is censored at the same horizon, the Kaplan--Meier estimate~\cite{KaplanMeier1958} of the fraction of transitions that have reached the target by time $t$ is the observed fraction, and its median is the median time to target. Survival curves are compared with the log-rank test~\cite{Peto1972}. For paired comparisons over the same plants, the Wilcoxon signed-rank test is applied to the differences of the times in each transition separately, so that every pair comes from a different plant. A censored time is set to \SI{21}{s}, one second above the horizon. A censored transition therefore counts as slower than every completed one, and a pair in which both transitions are censored has no difference and drops out. The value sets the size of a difference only in a pair with one censored transition, where the true difference is only known to be larger than the completed time subtracted from \SI{20}{s}. Any value of \SI{20}{s} or more gives the same outcome of every test in Table~\ref{tab:cross}. The Friedman mean rank~\cite{Demsar2006} uses the same ordering and does not depend on the value, because every completed time is below \SI{20}{s}. The success rates and the mean ranks pool the two transitions of a plant, and the Friedman test is applied to each transition on its own. Success rates of two controllers on the same transitions are compared with the exact McNemar test. Success rates carry Wilson score intervals at $95\%$~\cite{Wilson1927}.
 \begin{table}[t]\centering\footnotesize
-\caption{Controllers compared.}\label{tab:controllers}
-\setlength{\tabcolsep}{4pt}
+\caption{Controllers compared. Every learned policy is evaluated with and without the lift-safety module (LSM). Guarantee: Theorem~\ref{thm:main} over the plant set of the LSM, under Assumption~\ref{ass:settle} and for exact states.}\label{tab:controllers}
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{llcc}\toprule
-label & controller & learned & guarantee\\\midrule
+label & controller & training & guarantee\\\midrule
 THR & autopilot threshold rule & -- & --\\
 SCH & fixed lift-sharing schedule & -- & --\\
 GS-PID & gain-scheduled PID & -- & --\\
 MPC & nominal-model MPC, \SI{4}{s} horizon & -- & nominal plant\\
-MLP & feed-forward policy, bounded head & \checkmark & --\\
-LSTM & recurrent policy on the window & \checkmark & --\\
-HOT$-$LSM & transformer without the safety module & \checkmark & --\\
-PPO, SAC & reinforcement learning, same reward & \checkmark & --\\
-HOT & this article & \checkmark & Theorem~\ref{thm:main}\\
+MLP & feed-forward policy, bounded head & model & with LSM\\
+LSTM & recurrent policy on the window & model & with LSM\\
+PPO, SAC & reinforcement learning & reward & with LSM\\
+HOT & this article & model & with LSM\\
 \bottomrule\end{tabular}\end{table}
 
 \subsection{Training}\label{sec:trainres}
-%% Fig: training curves (loss terms, violation rate, reached fraction) for HOT, MLP, LSTM; text with numbers
 \input{res_training}
 
 \subsection{Nominal transitions}\label{sec:nominal}
-%% Fig: nominal front and back transitions, all controllers (V, lift fraction, alpha, commands); Table: metrics
 \input{res_nominal}
 
 \subsection{Generalisation across the plant family}\label{sec:cross}
-%% Fig: box plots per metric over the unseen plants, Friedman ranks; Table: Wilcoxon +/=/-
 \input{res_cross}
+
+\subsection{What each component contributes}\label{sec:factor}
+\input{res_factor}
 
 \subsection{Outside the box, gusts and noise}\label{sec:robust}
 \input{res_robust}
@@ -35,10 +37,10 @@ HOT & this article & \checkmark & Theorem~\ref{thm:main}\\
 \subsection{From the states recorded in flight}\label{sec:replay}
 \input{res_replay}
 
-\subsection{PX4 firmware in the loop}\label{sec:sil}
+\subsection{PX4 software in the loop}\label{sec:sil}
 \input{res_sil}
 
-\subsection{Ablations and parameter analysis}\label{sec:ablation}
+\subsection{Ablations, plant-set size and parameter analysis}\label{sec:ablation}
 \input{res_ablation}
 
 \subsection{Interpretability: attention and the context token}\label{sec:interp}
@@ -47,5 +49,5 @@ HOT & this article & \checkmark & Theorem~\ref{thm:main}\\
 \subsection{Time cost}\label{sec:time}
 \input{res_time}
 
-\subsection{Comparison with previous work}\label{sec:compare}
-\input{res_compare}
+\subsection{Lateral motion and the six degrees of freedom}\label{sec:sixdof}
+\input{res_sixdof}

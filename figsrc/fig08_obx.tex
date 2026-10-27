@@ -1,0 +1,32 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{preamble}
+\definecolor{chot}{HTML}{C0392B}\definecolor{cthr}{HTML}{2B2B2B}\definecolor{cpid}{HTML}{3C9D6A}\definecolor{cmlp}{HTML}{8E7CC3}\definecolor{clstm}{HTML}{E08A2E}\definecolor{cppo}{HTML}{D4AC0D}\definecolor{csac}{HTML}{17A2B8}
+\pgfplotsset{ob/.style={line width=1.0pt, mark size=1.6pt}, obb/.style={line width=0.8pt, dash pattern=on 3pt off 1.5pt, mark size=1.4pt}}
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=15mm}, paperaxis, width=6.4cm, height=4.0cm, xmin=0.95, xmax=2.05, xtick={1,1.25,1.5,1.75,2}, xticklabels={1,1.25,1.5,1.75,2}, xlabel={expansion ratio of the box}]
+\nextgroupplot[ylabel={fraction reached within \SI{20}{s}}, ymin=0.3, ymax=1.03, legend to name=obleg, legend columns=7, legend style={font=\scriptsize, draw=none, fill=none, /tikz/every even column/.append style={column sep=7pt}}]
+\addplot[name path=hlo, draw=none, forget plot] table[x=scale, y=hot_lo] {../figdata/obx_curve.dat};
+\addplot[name path=hhi, draw=none, forget plot] table[x=scale, y=hot_hi] {../figdata/obx_curve.dat};
+\addplot[chot!18, forget plot] fill between[of=hlo and hhi];
+\addplot[ob, chot, mark=*, line width=1.6pt] table[x=scale, y=hot_rate] {../figdata/obx_curve.dat}; \addlegendentry{HOT}
+\addplot[ob, cmlp, mark=square*] table[x=scale, y=mlp_f_rate] {../figdata/obx_curve.dat}; \addlegendentry{MLP+LSM}
+\addplot[ob, clstm, mark=triangle*] table[x=scale, y=lstm_f_rate] {../figdata/obx_curve.dat}; \addlegendentry{LSTM+LSM}
+\addplot[obb, chot, mark=o] table[x=scale, y=hot_nofilter_rate] {../figdata/obx_curve.dat}; \addlegendentry{HOT$-$LSM}
+\addplot[obb, cthr, mark=x] table[x=scale, y=threshold_rate] {../figdata/obx_curve.dat}; \addlegendentry{THR}
+\addplot[obb, cpid, mark=diamond] table[x=scale, y=gspid_rate] {../figdata/obx_curve.dat}; \addlegendentry{GS-PID}
+\addplot[obb, csac, mark=pentagon] table[x=scale, y=sac_rate] {../figdata/obx_curve.dat}; \addlegendentry{SAC}
+\panel{a}{}
+\nextgroupplot[ylabel={samples in violation [\%]}, ymode=log, ymin=0.005, ymax=60, log origin=infty, yticklabels={0.01,0.1,1,10}, ytick={0.01,0.1,1,10}]
+\addplot[ob, chot, mark=*, line width=1.6pt, unbounded coords=jump] table[x=scale, y expr={\thisrow{hot_viol}>0 ? \thisrow{hot_viol} : nan}] {../figdata/obx_curve.dat};
+\addplot[ob, cmlp, mark=square*, unbounded coords=jump] table[x=scale, y expr={\thisrow{mlp_f_viol}>0 ? \thisrow{mlp_f_viol} : nan}] {../figdata/obx_curve.dat};
+\addplot[ob, clstm, mark=triangle*, unbounded coords=jump] table[x=scale, y expr={\thisrow{lstm_f_viol}>0 ? \thisrow{lstm_f_viol} : nan}] {../figdata/obx_curve.dat};
+\addplot[obb, chot, mark=o, unbounded coords=jump] table[x=scale, y expr={\thisrow{hot_nofilter_viol}>0 ? \thisrow{hot_nofilter_viol} : nan}] {../figdata/obx_curve.dat};
+\addplot[obb, cthr, mark=x, unbounded coords=jump] table[x=scale, y expr={\thisrow{threshold_viol}>0 ? \thisrow{threshold_viol} : nan}] {../figdata/obx_curve.dat};
+\addplot[obb, cpid, mark=diamond, unbounded coords=jump] table[x=scale, y expr={\thisrow{gspid_viol}>0 ? \thisrow{gspid_viol} : nan}] {../figdata/obx_curve.dat};
+\addplot[obb, csac, mark=pentagon, unbounded coords=jump] table[x=scale, y expr={\thisrow{sac_viol}>0 ? \thisrow{sac_viol} : nan}] {../figdata/obx_curve.dat};
+\panel{b}{}
+\end{groupplot}
+\node[anchor=north, inner sep=1pt] at ($(group c1r1.south west)!0.5!(group c2r1.south east)+(0,-9mm)$) {\pgfplotslegendfromname{obleg}};
+\end{tikzpicture}
+\end{document}

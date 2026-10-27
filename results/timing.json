@@ -1,11 +1,80 @@
 {
- "hot_eval_us": 600.1637500012293,
- "check_ms_mean": 28.4937111340696,
- "check_ms_max": 37.36629200284369,
+ "hot_eval_us": 604.6824179938994,
+ "check_ms_mean": 47.60843613282001,
+ "check_ms_max": 649.0746249983204,
  "params": 79101,
  "threads": 1,
  "machine": "Apple M2, Python",
- "threshold_us": 11.836249977932312,
- "schedule_us": 68.16333501774352,
- "gspid_us": 77.03082999796607
+ "threshold_us": 12.834165027015842,
+ "schedule_us": 67.99999999202555,
+ "gspid_us": 75.78666496556252,
+ "loop": {
+  "front": {
+   "mean_ms": 15.522896382390172,
+   "p99_ms": 18.866541247407433,
+   "max_ms": 34.81058299803408,
+   "over_50ms_pct": 0.0,
+   "interventions": 2
+  },
+  "back": {
+   "mean_ms": 9.022666887649393,
+   "p99_ms": 24.298556419162196,
+   "max_ms": 25.410041998839006,
+   "over_50ms_pct": 0.0,
+   "interventions": 0
+  }
+ },
+ "setsize": {
+  "n8": {
+   "plants": 137,
+   "check_ms_mean": 3.9639555330116614,
+   "check_ms_max": 5.068250000476837
+  },
+  "n32": {
+   "plants": 161,
+   "check_ms_mean": 4.640308399393689,
+   "check_ms_max": 5.966542004898656
+  },
+  "n64": {
+   "plants": 193,
+   "check_ms_mean": 5.579333332328436,
+   "check_ms_max": 7.187790994066745
+  },
+  "n128": {
+   "plants": 257,
+   "check_ms_mean": 7.376272266265005,
+   "check_ms_max": 9.627999999793246
+  },
+  "n256": {
+   "plants": 385,
+   "check_ms_mean": 11.084061132957382,
+   "check_ms_max": 14.20420900103636
+  },
+  "full64": {
+   "plants": 1089,
+   "check_ms_mean": 64.97713606853115,
+   "check_ms_max": 171.1429160059197
+  }
+ },
+ "loop_cross": {
+  "mean_ms": 12.31028671883409,
+  "p99_ms": 57.57994051120482,
+  "max_ms": 174.7749999994994,
+  "over_50ms_pct": 1.1818181818181819,
+  "interv_pct": 1.6363636363636365,
+  "updates": 8800
+ },
+ "cert_compiled": {
+  "mean_ms": 5.572883400309365,
+  "max_ms": 7.12733300315449,
+  "plants": 193,
+  "horizon": 200
+ },
+ "cert_interpreted": {
+  "mean_ms": 36.916061760275625,
+  "max_ms": 138.7872920022346,
+  "plants": 193,
+  "horizon": 200
+ },
+ "rk4_steps_per_certificate": 38600
 }

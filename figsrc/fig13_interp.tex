@@ -1,32 +1,41 @@
 \documentclass[tikz,border=2pt]{standalone}
 \input{preamble}
-\definecolor{chot}{HTML}{C0392B}\definecolor{ckap}{HTML}{27AE60}
+\definecolor{chot}{HTML}{C0392B}\definecolor{ckap}{HTML}{27AE60}\definecolor{ccda}{HTML}{8E7CC3}
+\pgfplotsset{colormap={heat}{rgb255(0cm)=(31,95,168); rgb255(1cm)=(240,240,240); rgb255(2cm)=(192,57,43)}}
 \begin{document}
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=5 by 1, horizontal sep=9mm}, paperaxis, width=2.9cm, height=2.5cm, tick label style={font=\tiny}, label style={font=\scriptsize}]
-\nextgroupplot[xlabel={sample lag}, ylabel={attention [\%]}, ymin=0, ymax=7, xmin=-31, xmax=0, legend style={font=\tiny, at={(0.03,0.97)}, anchor=north west, draw=none, fill=none}]
-\draw[black!40, dashed] (axis cs:-31,3.125) -- (axis cs:0,3.125);
-\addplot[chot, line width=1pt] table[x=lag, y expr=100*\thisrow{front}] {../figdata/ctx_attention.dat}; \addlegendentry{front}
-\addplot[csch, line width=1pt] table[x=lag, y expr=100*\thisrow{back}] {../figdata/ctx_attention.dat}; \addlegendentry{back}
-\node[font=\tiny, black!60, anchor=south west] at (axis cs:-30,3.2) {$1/L$};
+\begin{groupplot}[group style={group size=3 by 1, horizontal sep=14mm}, paperaxis, width=4.6cm, height=3.0cm]
+\nextgroupplot[xlabel={time into the transition [s]}, ylabel={$R^2$ of the estimate}, ymin=0, ymax=1, xmin=0, xmax=12, title={front transition}, legend to name=intleg, legend columns=5, legend style={font=\scriptsize, draw=none, fill=none, /tikz/every even column/.append style={column sep=6pt}}]
+\addplot[chot, line width=1.1pt] table[x=t, y=CL0_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{lift-curve offset $C_{L0}$}
+\addplot[csch, line width=1.1pt] table[x=t, y=CLa_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{lift-curve slope $C_{L\alpha}$}
+\addplot[ccda, line width=1.1pt, dash pattern=on 3pt off 1.5pt] table[x=t, y=CD0_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{parasite drag $C_{D0}$}
+\addplot[ckap, line width=1.1pt] table[x=t, y=kappa_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{attitude-loop rate $\kappa$}
+\addplot[black, line width=1.1pt] table[x=t, y=beta_r_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{rotor gain $\beta_{\mathrm r}$}
 \panel{a}{}
-\nextgroupplot[xlabel={time [s]}, ylabel={$R^2$ of the estimate}, ymin=0, ymax=1, xmin=0, xmax=15, title={front}, legend to name=intleg, legend columns=4, legend style={font=\scriptsize, draw=none, fill=none, /tikz/every even column/.append style={column sep=4pt}}]
-\addplot[chot, line width=1pt] table[x=t, y=CL0_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{$C_{L0}$}
-\addplot[csch, line width=1pt] table[x=t, y=CLa_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{$C_{L\alpha}$}
-\addplot[ckap, line width=1pt] table[x=t, y=kappa_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{$\kappa$}
-\addplot[black, line width=1pt] table[x=t, y=beta_r_front] {../figdata/ctx_r2_time.dat}; \addlegendentry{$\beta_{\mathrm r}$}
+\nextgroupplot[xlabel={time into the transition [s]}, ymin=0, ymax=1, xmin=0, xmax=12, title={back transition}]
+\addplot[chot, line width=1.1pt] table[x=t, y=CL0_back] {../figdata/ctx_r2_time.dat};
+\addplot[csch, line width=1.1pt] table[x=t, y=CLa_back] {../figdata/ctx_r2_time.dat};
+\addplot[ccda, line width=1.1pt, dash pattern=on 3pt off 1.5pt] table[x=t, y=CD0_back] {../figdata/ctx_r2_time.dat};
+\addplot[ckap, line width=1.1pt] table[x=t, y=kappa_back] {../figdata/ctx_r2_time.dat};
+\addplot[black, line width=1.1pt] table[x=t, y=beta_r_back] {../figdata/ctx_r2_time.dat};
 \panel{b}{}
-\nextgroupplot[xlabel={time [s]}, ymin=0, ymax=1, xmin=0, xmax=15, title={back}]
-\addplot[chot, line width=1pt] table[x=t, y=CL0_back] {../figdata/ctx_r2_time.dat};
-\addplot[csch, line width=1pt] table[x=t, y=CLa_back] {../figdata/ctx_r2_time.dat};
-\addplot[ckap, line width=1pt] table[x=t, y=kappa_back] {../figdata/ctx_r2_time.dat};
-\addplot[black, line width=1pt] table[x=t, y=beta_r_back] {../figdata/ctx_r2_time.dat};
+\nextgroupplot[xlabel={sample lag in the window}, ylabel={attention of $\xi_0$ [\%]}, ymin=2, ymax=4, xmin=-31, xmax=0, title={context token}, legend style={font=\tiny, at={(0.03,0.03)}, anchor=south west, draw=none, fill=none}]
+\draw[black!45, dashed] (axis cs:-31,3.125) -- (axis cs:0,3.125);
+\addplot[chot, line width=1.1pt] table[x=lag, y expr=100*\thisrow{front}] {../figdata/ctx_attention.dat}; \addlegendentry{front}
+\addplot[csch, line width=1.1pt] table[x=lag, y expr=100*\thisrow{back}] {../figdata/ctx_attention.dat}; \addlegendentry{back}
+\node[font=\tiny, black!60, anchor=south east] at (axis cs:-1,3.15) {uniform $1/L$};
 \panel{c}{}
-\nextgroupplot[xlabel={true $C_{L0}$ (std.)}, ylabel={estimate (std.)}, xmin=-1.1, xmax=1.1, ymin=-3, ymax=3]
-\addplot[only marks, mark=*, mark size=0.8pt, chot, opacity=0.7] table[x=truth_n, y=est_n, discard if not={param}{CL0}] {../figdata/ctx_estimates.dat}; \panel{d}{}
-\nextgroupplot[xlabel={true $\beta_{\mathrm r}$ (std.)}, xmin=-1.1, xmax=1.1, ymin=-3, ymax=3]
-\addplot[only marks, mark=*, mark size=0.8pt, chot, opacity=0.7] table[x=truth_n, y=est_n, discard if not={param}{beta_r}] {../figdata/ctx_estimates.dat}; \panel{e}{}
 \end{groupplot}
-\node[anchor=south, inner sep=1pt] at ($(group c2r1.north west)!0.5!(group c3r1.north east)+(0,4.5mm)$) {\pgfplotslegendfromname{intleg}};
+\begin{scope}[yshift=-47mm, xshift=4mm]
+\begin{groupplot}[group style={group name=pca, group size=2 by 1, horizontal sep=30mm}, paperaxis, width=5.0cm, height=3.2cm, xlabel={first principal component}, colorbar style={width=2.2mm, font=\tiny, ytick style={draw=none}}]
+\nextgroupplot[ylabel={second principal component}, title={front, \SI{1.5}{s}: coloured by $\beta_{\mathrm r}$}, colorbar, colormap name=heat]
+\addplot[scatter, only marks, mark=*, mark size=1.3pt, scatter src=explicit, draw opacity=0.3] table[x=pc1, y=pc2, meta=beta_r] {../figdata/ctx_pca_front.dat};
+\panel{d}{}
+\nextgroupplot[ylabel={second principal component}, title={back, \SI{2.5}{s}: coloured by $C_{L0}$}, colorbar, colormap name=heat]
+\addplot[scatter, only marks, mark=*, mark size=1.3pt, scatter src=explicit, draw opacity=0.3] table[x=pc1, y=pc2, meta=CL0] {../figdata/ctx_pca_back.dat};
+\panel{e}{}
+\end{groupplot}
+\end{scope}
+\node[anchor=south, inner sep=1pt] at ($(group c1r1.north west)!0.5!(group c3r1.north east)+(0,6mm)$) {\pgfplotslegendfromname{intleg}};
 \end{tikzpicture}
 \end{document}

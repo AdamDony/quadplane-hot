@@ -38,18 +38,17 @@ PX4 system 1 component 0
   COM_DISARM_LAND = -1.0
   CA_FAILURE_MODE = 0
 waiting for estimates ...
-EKF ready after 0.2 s, yaw -0.3 deg
+EKF ready after 0.1 s, yaw -0.1 deg
 armed=True mode=393216
 takeoff ...
-  trim 6 m/s: V=6.12 gamma=-2.59 deg theta=-0.16 deg alt=49.9 m, commands Tc=1.6 N Tr=63.2 N, estimates 1.3/63.1 N
+  trim 6 m/s: V=5.86 gamma=-1.12 deg theta=0.28 deg alt=49.8 m, commands Tc=4.7 N Tr=63.2 N, estimates 4.7/63.0 N
 == HOT front transition
-  engage HOT from V=6.12 gamma=-2.59 theta=-0.16 That=1.3/63.1 N, hold input [ 0.    1.55 63.22]
-  done: t_target=17.544000000000004 s, updates=377, wall update time mean 92.3 ms max 242.9 ms, sim-time latency mean 0.0 ms, stats={'checks': 377, 'interventions': 0, 'unverified_backup': 0, 'steps': 377}
-  trim 15 m/s: V=14.69 gamma=0.66 deg theta=-5.68 deg alt=51.4 m, commands Tc=14.4 N Tr=20.1 N, estimates 13.9/20.2 N
+  engage HOT from V=5.86 gamma=-1.12 theta=0.28 That=4.7/63.0 N, hold input [ 0.    4.72 63.16]
+  done: t_target=13.688000000000002 s, updates=314, wall update time mean 15.6 ms max 800.9 ms, sim-time latency mean 0.0 ms, stats={'checks': 314, 'interventions': 0, 'unverified_backup': 0, 'steps': 314, 'certificates': 314, 'deadline_hits': 0}
+  trim 15 m/s: V=14.62 gamma=0.92 deg theta=-4.92 deg alt=49.4 m, commands Tc=15.5 N Tr=12.7 N, estimates 15.3/12.4 N
 == HOT back transition
-  engage HOT from V=14.69 gamma=0.66 theta=-5.68 That=13.9/20.2 N, hold input [-0.09 14.43 20.13]
-  ! target not reached within 30 s
-  done: t_target=29.200000000000003 s, updates=527, wall update time mean 65.0 ms max 279.3 ms, sim-time latency mean 0.0 ms, stats={'checks': 527, 'interventions': 0, 'unverified_backup': 0, 'steps': 527}
+  engage HOT from V=14.62 gamma=0.92 theta=-4.92 That=15.3/12.4 N, hold input [-0.09 15.5  12.72]
+  done: t_target=5.359999999999999 s, updates=164, wall update time mean 15.6 ms max 23.7 ms, sim-time latency mean 0.0 ms, stats={'checks': 164, 'interventions': 0, 'unverified_backup': 0, 'steps': 164, 'certificates': 164, 'deadline_hits': 0}
 landing (disarm) ...
 node exit 0
-{'front': {'t_target': 17.544000000000004, 'al_min_deg': -7.159727497401621, 'al_max_deg': 2.5370398894860653, 'gam_abs_max_deg': 3.6046011696734888, 'lf_min': 1.001708544973725, 'n_upd': 377, 'upd_ms': 92.25486086225088, 'interventions': 0, 'unverified': 0}, 'back': {'t_target': 29.200000000000003, 'al_min_deg': -6.561014354550044, 'al_max_deg': -2.7312726558879787, 'gam_abs_max_deg': 3.8997203602855586, 'lf_min': 0.9789576531937032, 'n_upd': 527, 'upd_ms': 64.98073104164162, 'interventions': 0, 'unverified': 0}}
+{'front': {'t_target': 13.688000000000002, 'al_min_deg': -11.332194122337196, 'al_max_deg': 1.419031554063418, 'gam_abs_max_deg': 2.9421026116112676, 'lf_min': 0.9281691876208904, 'n_upd': 314, 'upd_ms': 15.63803491738842, 'interventions': 0, 'unverified': 0}, 'back': {'t_target': 5.359999999999999, 'al_min_deg': -7.577689240841755, 'al_max_deg': 0.5710929846274319, 'gam_abs_max_deg': 10.177610543763159, 'lf_min': 0.898033760127384, 'n_upd': 164, 'upd_ms': 15.595614097747319, 'interventions': 0, 'unverified': 0}}

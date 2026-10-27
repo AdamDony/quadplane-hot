@@ -10,15 +10,16 @@ def nominal():
     import glob
     rows = []
     for fn in glob.glob(os.path.join(RES, "*.json")):
-        if os.path.basename(fn) in ("timing.json", "stats.json", "interp.json"): continue
-        d = json.load(open(fn))
+        if os.path.basename(fn) in ("timing.json", "stats.json", "interp.json") or os.path.basename(fn).startswith("old_"): continue
+        try: d = json.load(open(fn))
+        except Exception: continue
         if isinstance(d, list): rows += [r for r in d if isinstance(r, dict) and r.get("cell") == "nominal"]
     L = ["\\begin{tabular}{l|cccc|cccc}\\toprule", "& \\multicolumn{4}{c|}{front transition ($6\\to15$ m/s)} & \\multicolumn{4}{c}{back transition ($15\\to6$ m/s)}\\\\", "controller & time [s] & energy [Wh] & min $\\lf$ & max $\\alpha$ [deg] & time [s] & energy [Wh] & min $\\lf$ & max $\\alpha$ [deg]\\\\\\midrule"]
     for c in ORDER:
         r6 = [r for r in rows if r["ctrl"] == c and r["rho0"] == 6.0]; r15 = [r for r in rows if r["ctrl"] == c and r["rho0"] == 15.0]
         if not r6 or not r15: continue
         a, b = r6[0], r15[0]
-        L.append("%s & %s & %s & %s & %s & %s & %s & %s & %s\\\\" % (LAB[c], f(a["t_target"]), f(a["energy_Wh"], 2), f(a["lf_min"], 2), f(a["al_max_deg"]), f(b["t_target"]), f(b["energy_Wh"], 2), f(b["lf_min"], 2), f(b["al_max_deg"])))
+        L.append("%s & %s & %s & %s & %s & %s & %s & %s & %s\\\\" % (dict(LAB, mlp="MLP+LSM", lstm="LSTM+LSM")[c], f(a["t_target"]), f(a["energy_Wh"], 2), f(a["lf_min"], 2), f(a["al_max_deg"]), f(b["t_target"]), f(b["energy_Wh"], 2), f(b["lf_min"], 2), f(b["al_max_deg"])))
     L += ["\\bottomrule\\end{tabular}"]; open(os.path.join(TAB, "nominal.tex"), "w").write("\n".join(L))
 def cross(cell="cross", fname="cross.tex"):
     T = S["tables"].get(cell, {}); P = S["paired"].get(cell, [{}, {}]); W, FR = P[0], P[1]

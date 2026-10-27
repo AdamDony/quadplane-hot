@@ -1,7 +1,7 @@
 """Generate figsrc/fig07_cross.tex (box plots per metric over the unseen plants) from figdata/box_cross.dat."""
 import os, sys, numpy as np
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(H, "..", ".."); FD = os.path.join(ROOT, "figdata"); FS = os.path.join(ROOT, "figsrc")
-ctrls = ["threshold", "schedule", "gspid", "mpc", "mlp", "lstm", "hot_nofilter", "ppo", "sac", "hot"]; labels = ["THR", "SCH", "PID", "MPC", "MLP", "LSTM", "H$-$L", "PPO", "SAC", "HOT"]
+ctrls = ["threshold", "schedule", "gspid", "mpc", "mlp_f", "lstm_f", "ppo_f", "sac_f", "hot_nofilter", "hot"]; labels = ["THR", "SCH", "PID", "MPC", "MLP+", "LSTM+", "PPO+", "SAC+", "H$-$L", "HOT"]
 metrics = [("t_target", "time to target [s]", None), ("energy_Wh", "energy [Wh]", None), ("lf_min", "minimum lift fraction", 0.75), ("al_max_deg", "maximum $\\alpha$ [deg]", 5.0)]
 def read(cell):
     d = {}
@@ -11,7 +11,7 @@ def read(cell):
 def make(cell, out):
     d = read(cell); present = [c for c in ctrls if (c, "t_target") in d]; idx = {c: i + 1 for i, c in enumerate(present)}
     s = ["\\documentclass[tikz,border=2pt]{standalone}", "\\input{preamble}", "\\usepgfplotslibrary{statistics}", "\\definecolor{chot}{HTML}{C0392B}", "\\begin{document}", "\\begin{tikzpicture}",
-         "\\begin{groupplot}[group style={group size=4 by 1, horizontal sep=9mm}, paperaxis, width=3.4cm, height=2.7cm, xmin=0.4, xmax=%d.6, xtick={1,...,%d}, xticklabels={%s}, x tick label style={rotate=60, anchor=east, font=\\tiny}, tick label style={font=\\tiny}, boxplot/draw direction=y, boxplot/box extend=0.55]" % (len(present), len(present), ",".join(labels[ctrls.index(c)] for c in present))]
+         "\\begin{groupplot}[group style={group size=4 by 1, horizontal sep=13mm}, paperaxis, width=3.2cm, height=2.7cm, xmin=0.4, xmax=%d.6, xtick={1,...,%d}, xticklabels={%s}, x tick label style={rotate=60, anchor=east, font=\\tiny}, tick label style={font=\\tiny}, boxplot/draw direction=y, boxplot/box extend=0.55]" % (len(present), len(present), ",".join(labels[ctrls.index(c)] for c in present))]
     for j, (m, yl, bound) in enumerate(metrics):
         lim = {"t_target": ", ymin=0", "energy_Wh": ", ymin=0", "lf_min": ", ymin=0, ymax=1.25, restrict y to domain=-1:2", "al_max_deg": ", ymin=-12, ymax=22, restrict y to domain=-30:40"}[m]
         s.append("\\nextgroupplot[ylabel={%s}%s]" % (yl, lim))

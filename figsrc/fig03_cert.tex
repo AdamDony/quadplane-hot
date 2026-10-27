@@ -1,0 +1,25 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{preamble}
+\definecolor{cok}{HTML}{1F5FA8}\definecolor{cbad}{HTML}{C0392B}
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=3 by 1, horizontal sep=14mm}, paperaxis, width=4.6cm, height=2.9cm, xlabel={rollout time [s]}, xmin=0, xmax=4.6, unbounded coords=jump, empty line=jump]
+\nextgroupplot[ylabel={pitch $\theta$ [deg]}, ymin=-15.4, ymax=-12, xmax=0.8, title={network command (rejected)}]
+\fill[cband!70] (axis cs:0,-16) rectangle (axis cs:0.8,-15); \draw[black!70, dashed] (axis cs:0,-14.5) -- (axis cs:0.8,-14.5);
+\addplot[cok!45, line width=0.35pt] table[x=t, y expr={\thisrow{bad}>0 ? nan : \thisrow{theta}}] {../figdata/cert_rejected.dat};
+\addplot[cbad, line width=0.45pt] table[x=t, y expr={\thisrow{bad}>0 ? \thisrow{theta} : nan}] {../figdata/cert_rejected.dat};
+\node[font=\tiny, anchor=north east, inner sep=1pt] at (axis cs:0.78,-14.55) {bound $\underline\theta$ plus margin};
+\panel{a}{}
+\nextgroupplot[ylabel={pitch $\theta$ [deg]}, ymin=-15.4, ymax=-12, xmax=0.8, title={returned command (certified)}]
+\fill[cband!70] (axis cs:0,-16) rectangle (axis cs:0.8,-15); \draw[black!70, dashed] (axis cs:0,-14.5) -- (axis cs:0.8,-14.5);
+\addplot[cok!45, line width=0.35pt] table[x=t, y=theta] {../figdata/cert_certified.dat};
+\node[font=\tiny, anchor=north east, inner sep=1pt] at (axis cs:0.78,-14.55) {bound $\underline\theta$ plus margin};
+\panel{b}{}
+\nextgroupplot[ylabel={lift fraction $\Lambda$}, ymin=0.7, ymax=1.15, title={returned command (certified)}]
+\fill[cband!70] (axis cs:0,0.7) rectangle (axis cs:4.6,0.75); \fill[green!40!black!15] (axis cs:0,0.93) rectangle (axis cs:4.6,1.07);
+\node[font=\tiny, anchor=north east] at (axis cs:4.5,1.065) {settled band of $\mathcal C$};
+\addplot[cok!45, line width=0.35pt] table[x=t, y=lf] {../figdata/cert_certified.dat};
+\panel{c}{}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

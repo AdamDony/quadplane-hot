@@ -1,0 +1,82 @@
+[
+ {
+  "plant": 10,
+  "rho0": 6.0,
+  "certificates": 79,
+  "end_pairs": 7369,
+  "failures": 0,
+  "worst": 0.07876221804116491
+ },
+ {
+  "plant": 10,
+  "rho0": 15.0,
+  "certificates": 80,
+  "end_pairs": 13075,
+  "failures": 0,
+  "worst": 0.07784689524618583
+ },
+ {
+  "plant": 11,
+  "rho0": 6.0,
+  "certificates": 80,
+  "end_pairs": 12912,
+  "failures": 0,
+  "worst": 0.07876221804116491
+ },
+ {
+  "plant": 11,
+  "rho0": 15.0,
+  "certificates": 80,
+  "end_pairs": 13328,
+  "failures": 0,
+  "worst": 0.07753171007501733
+ },
+ {
+  "plant": 12,
+  "rho0": 6.0,
+  "certificates": 79,
+  "end_pairs": 8695,
+  "failures": 0,
+  "worst": 0.07876221804116491
+ },
+ {
+  "plant": 12,
+  "rho0": 15.0,
+  "certificates": 76,
+  "end_pairs": 12505,
+  "failures": 0,
+  "worst": 0.07633048254703644
+ },
+ {
+  "plant": 13,
+  "rho0": 6.0,
+  "certificates": 80,
+  "end_pairs": 12912,
+  "failures": 0,
+  "worst": 0.07876221804116491
+ },
+ {
+  "plant": 13,
+  "rho0": 15.0,
+  "certificates": 80,
+  "end_pairs": 13200,
+  "failures": 0,
+  "worst": 0.07725729296485068
+ },
+ {
+  "plant": 14,
+  "rho0": 6.0,
+  "certificates": 80,
+  "end_pairs": 10384,
+  "failures": 0,
+  "worst": 0.07876221804116491
+ },
+ {
+  "plant": 14,
+  "rho0": 15.0,
+  "certificates": 80,
+  "end_pairs": 11376,
+  "failures": 0,
+  "worst": 0.07755712754884848
+ }
+]

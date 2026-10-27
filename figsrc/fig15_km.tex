@@ -1,0 +1,39 @@
+\documentclass[tikz,border=2pt]{standalone}
+\input{preamble}
+\definecolor{chot}{HTML}{C0392B}\definecolor{cmpcb}{HTML}{6E6E6E}\definecolor{cthr}{HTML}{2B2B2B}\definecolor{csch}{HTML}{1F5FA8}\definecolor{cpid}{HTML}{3C9D6A}\definecolor{cmlp}{HTML}{8E7CC3}\definecolor{clstm}{HTML}{E08A2E}\definecolor{cppo}{HTML}{D4AC0D}\definecolor{csac}{HTML}{17A2B8}
+\pgfplotsset{km/.style={const plot, line width=1.0pt}, kmb/.style={const plot, line width=0.8pt, dash pattern=on 3pt off 1.5pt}}
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=14mm}, paperaxis, width=6.6cm, height=4.0cm, xmin=0, xmax=20, ymin=0, ymax=1.02, xlabel={time $t$ [s]}, xtick={0,2,4,...,20}]
+\nextgroupplot[ylabel={fraction reached by $t$}, title={front transition, \SI{6}{}$\to$\SI{15}{m/s}}, legend to name=kmleg, legend columns=6, legend style={font=\scriptsize, draw=none, fill=none, /tikz/every even column/.append style={column sep=7pt}}]
+\addplot[km, chot, line width=1.6pt] table[x=t, y=hot_front] {../figdata/km_cross.dat}; \addlegendentry{HOT}
+\addplot[km, cmlp] table[x=t, y=mlp_f_front] {../figdata/km_cross.dat}; \addlegendentry{MLP+LSM}
+\addplot[km, clstm] table[x=t, y=lstm_f_front] {../figdata/km_cross.dat}; \addlegendentry{LSTM+LSM}
+\addplot[km, csac] table[x=t, y=sac_f_front] {../figdata/km_cross.dat}; \addlegendentry{SAC+LSM}
+\addplot[km, cppo] table[x=t, y=ppo_f_front] {../figdata/km_cross.dat}; \addlegendentry{PPO+LSM}
+\addplot[kmb, chot] table[x=t, y=hot_nofilter_front] {../figdata/km_cross.dat}; \addlegendentry{HOT$-$LSM}
+\addplot[kmb, cthr] table[x=t, y=threshold_front] {../figdata/km_cross.dat}; \addlegendentry{THR}
+\addplot[kmb, csch] table[x=t, y=schedule_front] {../figdata/km_cross.dat}; \addlegendentry{SCH}
+\addplot[kmb, cpid] table[x=t, y=gspid_front] {../figdata/km_cross.dat}; \addlegendentry{GS-PID}
+\addplot[kmb, cmpcb] table[x=t, y=mpc_front] {../figdata/km_cross.dat}; \addlegendentry{MPC}
+\addplot[kmb, csac] table[x=t, y=sac_front] {../figdata/km_cross.dat}; \addlegendentry{SAC}
+\addplot[kmb, cppo] table[x=t, y=ppo_front] {../figdata/km_cross.dat}; \addlegendentry{PPO}
+\panel{a}{}
+\nextgroupplot[title={back transition, \SI{15}{}$\to$\SI{6}{m/s}}]
+\addplot[km, chot, line width=1.6pt] table[x=t, y=hot_back] {../figdata/km_cross.dat};
+\addplot[km, cmlp] table[x=t, y=mlp_f_back] {../figdata/km_cross.dat};
+\addplot[km, clstm] table[x=t, y=lstm_f_back] {../figdata/km_cross.dat};
+\addplot[km, csac] table[x=t, y=sac_f_back] {../figdata/km_cross.dat};
+\addplot[km, cppo] table[x=t, y=ppo_f_back] {../figdata/km_cross.dat};
+\addplot[kmb, chot] table[x=t, y=hot_nofilter_back] {../figdata/km_cross.dat};
+\addplot[kmb, cthr] table[x=t, y=threshold_back] {../figdata/km_cross.dat};
+\addplot[kmb, csch] table[x=t, y=schedule_back] {../figdata/km_cross.dat};
+\addplot[kmb, cpid] table[x=t, y=gspid_back] {../figdata/km_cross.dat};
+\addplot[kmb, cmpcb] table[x=t, y=mpc_back] {../figdata/km_cross.dat};
+\addplot[kmb, csac] table[x=t, y=sac_back] {../figdata/km_cross.dat};
+\addplot[kmb, cppo] table[x=t, y=ppo_back] {../figdata/km_cross.dat};
+\panel{b}{}
+\end{groupplot}
+\node[anchor=north, inner sep=1pt] at ($(group c1r1.south west)!0.5!(group c2r1.south east)+(0,-9mm)$) {\pgfplotslegendfromname{kmleg}};
+\end{tikzpicture}
+\end{document}

@@ -1,26 +1,18 @@
-Table~\ref{tab:time} lists the update times on one core of the development computer in interpreted Python. The network evaluates in \hotEvalMs{}~ms; the safety check takes \hotCheckMs{}~ms on average and \hotCheckMaxMs{}~ms at most with the online plant set, most of it in the rollouts of the backup, and it is skipped when the network command has already been certified at the previous step for a state that has not moved; the nominal-model MPC needs \mpcStepMs{}~ms per update.
+Table~\ref{tab:time} lists the update times on one core of the development computer (Apple M2). The module is compiled to machine code with Numba~\cite{Lam2015}. The compiled certificate takes the same decision as the interpreted one on every one of \tmSameN{} test states and reproduces the recorded episodes exactly, so all results of this article hold for it. The network evaluates in \tmEvalMs{}~ms. One certificate rolls the backup out over the \tmCertPlants{} plants of the online set for up to \tmCertH{} steps, which is up to \tmRkSteps{} Runge--Kutta steps of the five-state model. On the trims it takes \tmCertMean{}~ms on average and \tmCertMax{}~ms at most, against \tmCertInterpMean{}~ms for the interpreted code.
+
+The complete update shifts the window, contracts the plant set, evaluates the network, certifies its command and, when the module intervenes, bisects towards the anchor. Over the two nominal transitions and twenty transitions on ten unseen plants it takes \tmLoopMean{}~ms on average and \tmLoopPnn{}~ms at the 99th percentile. The updates in which the module bisects can take longer: without a deadline, \tmOver\% of the updates exceed the \SI{50}{ms} period, up to \tmLoopMax{}~ms. With the PX4 firmware in software in the loop at real-time speed on the same computer, an update took \silRtMean{}~ms on average and at most \silRtMax{}~ms, after the one-time compilation at the first call. The nominal-model MPC needs \mpcStepMs{}~ms per update.
+
+A deadline bounds the bisection. The module checks the clock before each further certificate. Once the deadline has passed it starts no further certificate and returns the certified command with the largest fraction tested so far, or the backup command when none has been certified; under the hypotheses of Lemma~\ref{lem:rf} the backup command keeps the true plant safe (Step~3 of its proof). An update therefore ends at most one certificate after the deadline, plus the work done before the module. With a deadline of \SI{20}{ms} on the same transitions, the longest update took \tdlTwentyMax{}~ms, no update exceeded the period and \tdlTwentyHits\% of the updates were cut by the deadline. The success rate and the absence of violations were unchanged (\tdlTwentyRate{} against \tdlNoRate{}). With deadlines of 30 and \SI{40}{ms}, \tdlThirtyOver\% and \tdlFortyOver\% of the updates still exceeded the period (at most \tdlThirtyMax{} and \tdlFortyMax{}~ms). On the loaded machine of the other experiments, a deadline of \SI{45}{ms} over \tmDlN{} transitions on the unseen plants left the success rate at \tmDlRate{}, as without it, with no violation, although single updates took up to \tmDlMax{}~ms. The update stays within the period when one certificate and the rest of the update fit in the time left after the deadline. On a processor that is slower per core, each part of the update takes longer. Such a processor needs a lower deadline, which lowers the share of network commands that can be accepted. When one certificate alone no longer fits in the period, the plant set can be reduced: Table~\ref{tab:setsize} shows that \ssPlantsMin{} plants give the same outcome. The rollouts of the plants are independent, so a processor with several cores can also share them out.
 \begin{table}[t]\centering\footnotesize
-\caption{Properties of transition controllers and learned controllers with safety (\checkmark: yes, --: no).}\label{tab:compare}
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{lcccccc}\toprule
-& \rotatebox{90}{learned policy} & \rotatebox{90}{plant family} & \rotatebox{90}{implicit identification} & \rotatebox{90}{lift guarantee} & \rotatebox{90}{lagged actuators} & \rotatebox{90}{flight-identified}\\\midrule
-Threshold rule~\cite{PX4docs} & -- & -- & -- & -- & -- & \checkmark\\
-Gain-scheduled / hierarchical~\cite{Lyu2017,Verling2016} & -- & -- & -- & -- & -- & \checkmark\\
-Optimised manoeuvre~\cite{Maqsood2012} & -- & -- & -- & -- & -- & --\\
-Transition MPC~\cite{Li2018,Allenspach2020,Bauersfeld2021} & -- & -- & -- & -- & -- & \checkmark\\
-Adaptive VTOL control~\cite{Dong2020} & -- & \checkmark & -- & -- & -- & --\\
-Approximate MPC~\cite{Hertneck2018,Karg2020,Chen2018} & \checkmark & -- & -- & -- & -- & --\\
-Predictive / backup safety filters~\cite{Wabersich2021,Gurriet2020} & \checkmark & -- & -- & -- & -- & --\\
-Domain randomisation, adaptation~\cite{Peng2018,Kumar2021} & \checkmark & \checkmark & \checkmark & -- & -- & --\\
-This article & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark\\
-\bottomrule\end{tabular}\end{table}
-\begin{table}[t]\centering\footnotesize
-\caption{Update time per controller (one core, interpreted code).}\label{tab:time}
-\begin{tabular}{lc}\toprule
-controller & time per update\\\midrule
-threshold rule & \thrUs{}~\si{\micro\second}\\
-schedule, GS-PID & \schUs{}~\si{\micro\second}, \pidUs{}~\si{\micro\second}\\
-MPC (sequential conic programming) & \mpcStepMs{}~ms\\
-HOT network & \hotEvalMs{}~ms\\
-HOT safety check (mean, max) & \hotCheckMs{}, \hotCheckMaxMs{}~ms\\
+\caption{Update times on one core of the development computer, with the module compiled (Numba).}\label{tab:time}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}\toprule
+& mean & 99th pct. & max\\\midrule
+threshold rule, schedule, GS-PID [\si{\micro\second}] & \thrUs{}, \schUs{}, \pidUs{} & -- & --\\
+MPC (sequential conic programming) [ms] & \mpcStepMs{} & -- & --\\
+HOT network [ms] & \tmEvalMs{} & -- & --\\
+one certificate, \tmCertPlants{} plants, on the trims [ms] & \tmCertMean{} & -- & \tmCertMax{}\\
+complete HOT update, 22 transitions [ms] & \tmLoopMean{} & \tmLoopPnn{} & \tmLoopMax{}\\
+complete HOT update, deadline \SI{20}{ms} [ms] & \tdlTwentyMean{} & \tdlTwentyPnn{} & \tdlTwentyMax{}\\
+complete HOT update, PX4 software in the loop [ms] & \silRtMean{} & \silRtPnn{} & \silRtMax{}\\
 \bottomrule\end{tabular}\end{table}

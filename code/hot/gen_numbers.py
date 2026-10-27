@@ -9,7 +9,7 @@ cfg = load(os.path.join(RUNS, "hot_v4_config.json")) or {}
 M.update(numCross="100", numAR="%.2f" % (2.0 / 0.292), numKL="%.2f" % PL.KL_ROB, numGdLim="%.1f" % bsf.GD_LIM, numL=str(cfg.get("L", 32)), numD=str(cfg.get("d", 48)), numBlocks=str(cfg.get("blocks", 2)), numHeads=str(cfg.get("heads", 4)),
          numParams=("{:,}".format(cfg["params"]) if "params" in cfg else "?"), numIters=str(cfg.get("iters", 800)), numBatch=str(cfg.get("batch", 32)), numLr="$2\\times10^{-4}$", numWE="0.2", numWB="2", numWA="1", numWS="0.3",
          numPlantsOnline="128", numSamplesOnline="32", numKgam="%.1f" % bsf.K_GD, numKr="%.0f" % bsf.K_R, numRlo="%.2f" % bsf.GD_REF[0], numRhi="%.2f" % bsf.GD_REF[1], numVblo="%.0f" % bsf.V_BAND[0], numVbhi="%.1f" % bsf.V_BAND[1], numH=str(bsf.H_BACKUP), numTauB="%.2f" % bsf.TAU_LEAD, numKc="%.0f" % bsf.K_C_B, numKv="%.1f" % bsf.K_V_B, numAmax="%.1f" % bsf.A_MAX_B, numCvd="%.1f" % bsf.TERM["vd_abs"],
-         numMargins="%.2f,\\ %.0f^\\circ,\\ %.0f^\\circ,\\ %.0f^\\circ,\\ %.0f^\\circ,\\ %.0f^\\circ,\\ %.2f,\\ %.1f" % (bsf.MARGIN[0], np.degrees(bsf.MARGIN[1]), np.degrees(bsf.MARGIN[2]), np.degrees(bsf.MARGIN[3]), np.degrees(bsf.MARGIN[4]), np.degrees(bsf.MARGIN[5]), bsf.MARGIN[6], bsf.MARGIN[7]),
+         numMargins="%.2f,\\ %.2f^\\circ,\\ %.1f^\\circ,\\ %.1f^\\circ,\\ %.0f^\\circ,\\ %.0f^\\circ,\\ %.2f,\\ %.1f" % (bsf.MARGIN[0], np.degrees(bsf.MARGIN[1]), np.degrees(bsf.MARGIN[2]), np.degrees(bsf.MARGIN[3]), np.degrees(bsf.MARGIN[4]), np.degrees(bsf.MARGIN[5]), bsf.MARGIN[6], bsf.MARGIN[7]),
          numClfLo="%.2f" % bsf.TERM["lift"][0], numClfHi="%.2f" % bsf.TERM["lift"][1], numCgam="%.0f" % np.degrees(bsf.TERM["gam_abs"]), numCgd="%.2f" % bsf.TERM["gd_abs"], numCalLo="%.0f" % np.degrees(bsf.TERM["al"][0]), numCalHi="%.1f" % np.degrees(bsf.TERM["al"][1]), numCvLo="%.0f" % bsf.TERM["V"][0], numCvHi="%.0f" % bsf.TERM["V"][1],
          numEps="%.1f\\ \\mathrm{m/s},\\ %.0f^\\circ,\\ %.0f^\\circ,\\ %.1f\\ \\mathrm N,\\ %.0f\\ \\mathrm N" % (bsf.EPS_CONS[0], np.degrees(bsf.EPS_CONS[1]), np.degrees(bsf.EPS_CONS[2]), bsf.EPS_CONS[3], bsf.EPS_CONS[4]), numPlantsFull="1088")
 g = bsf.K_R * PL.BOX["beta_r"][1] * (1 - np.exp(-PL.BOX["lam_r"][1] * PL.DT)) / (PL.M * 4.0); M["numKrGain"] = "%.2f" % g
@@ -27,11 +27,14 @@ if st: M.update(numSettlePairs="{:,}".format(st["pairs"]), numSettleFail=str(st[
 import glob as _glob
 def rows_all():
     rows = []
-    for f in _glob.glob(os.path.join(RES, "*.json")):
-        if os.path.basename(f) in ("timing.json", "stats.json", "interp.json"): continue
-        d = json.load(open(f))
-        if isinstance(d, list): rows += [x for x in d if isinstance(x, dict) and "ctrl" in x]
-    return rows
+    for f in sorted(_glob.glob(os.path.join(RES, "*.json"))):
+        if os.path.basename(f) in ("timing.json", "stats.json", "interp.json") or os.path.basename(f).startswith("old_"): continue
+        try: d = json.load(open(f))
+        except Exception: continue
+        if isinstance(d, list): rows += [x for x in d if isinstance(x, dict) and "ctrl" in x and "cell" in x]
+    u = {}
+    for x in rows: u[(x["ctrl"], x["cell"], x["rho0"], x.get("plant_id", -1), x.get("seed", 0))] = x
+    return list(u.values())
 ROWS = rows_all(); ST = load(os.path.join(RES, "stats.json")) or {}
 def nom(ctrl, rho0, key, d=1):
     r = [x for x in ROWS if x["ctrl"] == ctrl and x["cell"] == "nominal" and x["rho0"] == rho0]
@@ -60,8 +63,7 @@ if vio: M["maxOtherCrossViol"] = "%.1f" % max(vio)
 if others: M["bestOtherCrossRank"] = "%.2f" % min(others.values())
 M["numOutbox"] = "50"
 def agg(name, cell, rho):
-    p = glob.glob(os.path.join(RES, f"{name}_*.json")); rows = []
-    for f in p: rows += [r for r in json.load(open(f)) if r["cell"] == cell and r["rho0"] == rho[0]]
+    rows = [r for r in ROWS if r["ctrl"] == name and r["cell"] == cell and r["rho0"] == rho[0]]
     return rows
 r = agg("hot", "nominal", (6.0, 15.0))
 if r: M.update(hotFrontT="%.1f" % r[0]["t_target"], hotFrontLf="%.2f" % r[0]["lf_min"])
@@ -87,7 +89,7 @@ if ip and "best" in ip:
     M["interpRtwoMean"] = "%.2f" % np.mean([b[k]["r2"] for k in b]); M["interpAttMax"] = "%.3f" % ip["att_max"]; M["interpAttMin"] = "%.3f" % ip["att_min"]; M["interpAttUniform"] = "%.3f" % ip["att_uniform"]
 hist = load(os.path.join(RUNS, "hot_v4_hist.json"))
 if hist:
-    b = [h["barrier"] for h in hist]; M.update(trainBarrierDrop="a factor of %.0f" % (np.mean(b[:20]) / max(np.mean(b[-20:]), 1e-6)), trainReached="%.2f" % np.mean([h["reached"] for h in hist[-20:]]), trainAux="%.2f" % np.mean([h["aux"] for h in hist[-20:]]), trainWallMin="%.0f" % (hist[-1]["wall"] / 60))
+    b = [h["barrier"] for h in hist]; M.update(trainReached="%.2f" % np.mean([h["reached"] for h in hist[-20:]]), trainAux="%.2f" % np.mean([h["aux"] for h in hist[-20:]]), trainWallMin="%.0f" % (hist[-1]["wall"] / 60))
 abl = {}
 for f in _glob.glob(os.path.join(RES, "variant_*.json")):
     for x in json.load(open(f)): abl.setdefault(x["ctrl"], []).append(x)

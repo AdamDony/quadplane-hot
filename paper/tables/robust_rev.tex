@@ -1,0 +1,10 @@
+\begin{tabular}{lcccccc}\toprule
+ & \multicolumn{3}{c}{gusts, 0.25 to \SI{1.5}{m/s}} & \multicolumn{3}{c}{noise, 0.5 to 2 times}\\\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ controller & reached & min $\lf$ & viol.\ [\%] & reached & min $\lf$ & viol.\ [\%]\\\midrule
+ THR & 0.96 & 0.78$\pm$0.17 & 9.3 & 1.00 & 0.89$\pm$0.06 & 0.0\\
+ SCH & 0.96 & 0.83$\pm$0.15 & 9.8 & 1.00 & 0.97$\pm$0.01 & 0.0\\
+ GS-PID & 0.84 & 0.84$\pm$0.14 & 3.6 & 1.00 & 0.97$\pm$0.01 & 0.0\\
+ PPO & 0.93 & -4.58$\pm$32.76 & 4.7 & 1.00 & 0.94$\pm$0.01 & 0.0\\
+ SAC & 1.00 & 0.85$\pm$0.08 & 1.6 & 1.00 & 0.90$\pm$0.04 & 0.0\\
+ \textbf{HOT} & 0.89 & 0.87$\pm$0.08 & 8.4 & 0.87 & 0.95$\pm$0.01 & 0.0\\
+\bottomrule\end{tabular}

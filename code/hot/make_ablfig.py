@@ -8,7 +8,7 @@ for f in glob.glob(os.path.join(RES, "variant_*.json")):
 def reached(tag, filt): r = V.get(tag + filt, []); return 100 * np.mean([x["reached"] for x in r]) if r else np.nan
 def viol(tag): r = V.get(tag + "_nf", []); return np.mean([x["viol_pct"] for x in r]) if r else np.nan
 groups = [("modules removed, baselines", [("hot_v4", "HOT"), ("hot_nophys", "$-$phys."), ("hot_noaux", "$-$aux."), ("lstm_v2", "LSTM"), ("mlp_v2", "MLP")]),
-          ("reduced sizes", [("hot_v4", "full"), ("hot_L8", "$L{=}8$"), ("hot_d32", "$d{=}32$"), ("hot_b1", "$N{=}1$")])]
+          ("reduced sizes", [("hot_v4", "full"), ("hot_L8", "$L{=}8$"), ("hot_d32", "$d{=}32$"), ("hot_b1", "1 block")])]
 s = ["\\documentclass[tikz,border=2pt]{standalone}", "\\input{preamble}", "\\definecolor{chot}{HTML}{C0392B}", "\\begin{document}", "\\begin{tikzpicture}",
      "\\begin{groupplot}[group style={group size=3 by 1, horizontal sep=12mm}, paperaxis, width=4.6cm, height=3.0cm, ybar, /pgf/bar width=4.5pt, tick label style={font=\\tiny}, x tick label style={font=\\scriptsize, rotate=25, anchor=north east}, label style={font=\\scriptsize}, enlarge x limits=0.18, ymin=0]"]
 present = [(t, l) for t, l in groups[0][1] if t + "_nf" in V]

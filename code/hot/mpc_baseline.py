@@ -1,8 +1,8 @@
 """Nominal-model MPC baseline: a tracking MPC with an artificial reference on a 4 s horizon, solved by sequential conic
 programming (Clarabel), on the nominal identified model. Wraps the solver module of the author's earlier tooling."""
 import os, sys, numpy as np
-TCST = os.environ.get("QUADPLANE_MPC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "quadplane-mpc-handoff", "code"))   # solver of the MPC baseline: sibling clone of github.com/AdamDony/quadplane-mpc-handoff
-sys.path.insert(0, TCST)
+MPC_CODE = os.environ.get("QUADPLANE_MPC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "quadplane-mpc-handoff", "code"))   # solver of the MPC baseline: sibling clone of github.com/AdamDony/quadplane-mpc-handoff
+sys.path.insert(0, MPC_CODE)
 import mpc as _mpc
 from . import plant as PL
 class MPCController:

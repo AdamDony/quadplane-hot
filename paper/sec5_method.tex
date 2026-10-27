@@ -1,115 +1,124 @@
-\section{HOT: architecture, training and the lift-safety module}\label{sec:method}
-Fig.~\ref{fig:hot} shows the controller. Four modules process the window: the sliding-window encoder (SWE) turns the last $L$ samples into tokens with physics features, the plant-inference attention (PIA) mixes them with a context token that carries the plant estimate, the bounded policy head (BPH) turns the context and the current-state token into a command inside the input box and the step bounds, and the lift-safety module (LSM) certifies the command against a backup manoeuvre over the plant family.
+\section{HOT: architecture, safety module and training}\label{sec:method}
+Fig.~\ref{fig:hot} shows the controller. Four modules process the window, one after the other. The sliding-window encoder (SWE) turns the last $L$ samples into tokens with physics features. The plant-inference attention (PIA) mixes the tokens with a context token that collects what the window reveals about the plant. The bounded policy head (BPH) turns the context and the latest sample into a command that respects the input box and the rate limits. The lift-safety module (LSM) checks the command against a backup manoeuvre over a set of plants. It sends the command to the autopilot when the check passes. Otherwise it sends a certified point found by bisection between an anchor and the network command, or the backup command when no anchor is certified. The first three modules form the network $\pi_\phi$ with weights $\phi$; the fourth has no weights.
 \begin{figure*}[t]\centering\includegraphics[width=\textwidth]{fig01_hot.pdf}
-\caption{HOT. The window of the last $L$ autopilot samples is embedded with physics features (SWE); a transformer with a context token infers the plant (PIA) and provides the context and the current-state token to the bounded head (BPH), whose outputs respect the input box and the rate bounds by construction; the lift-safety module (LSM) rolls a backup manoeuvre out from the predicted next state over the plant set and returns the network command when every rollout is safe, otherwise the closest certified command towards the backup. The command goes to the attitude loop, the rotors and the pusher of the autopilot, and the next state enters the window.}\label{fig:hot}
+\caption{HOT. The window of the last $L$ autopilot samples is embedded with physics features (SWE). A transformer with a context token infers the plant (PIA). The bounded head (BPH) forms a command that respects the input box and the rate limits for every weight. The lift-safety module (LSM) rolls a backup manoeuvre out from the predicted next state for every plant of the consistent set $\Theta'_k$ and returns the network command when every rollout is safe. Otherwise it bisects on the segment from an anchor to the network command and returns the certified point it finds, or the backup command when no anchor is certified. The command goes to the autopilot, and the next sample enters the window.}\label{fig:hot}
 \end{figure*}
 
 \subsection{Sliding-window encoder}
-Each sample $(x_j,u_{j-1})$ of the window is scaled and augmented with four physics features, the dynamic pressure $\bar q_j$, the wing lift fraction of the nominal polar $L(V_j,\alpha_j;\hat\vartheta)/(mg)$, the lift fraction \eqref{eq:lf} evaluated with the nominal polar, and $\alpha_j$; a linear layer maps the $12$ numbers to a token $e_j\in\mathbb R^d$ and a learned position code is added. A learned context token $e_{\mathrm{ctx}}$ is prepended, giving the sequence $(e_{\mathrm{ctx}},e_{k-L+1},\dots,e_k)$.
+Each sample $(x_j,u_{j-1})$ of the window is first scaled by fixed constants and then augmented with four physics features. They are the dynamic pressure $\bar q_j$, the lift fraction of the wing alone, $L_{\mathrm w}(V_j,\alpha_j)/(mg)$, computed with the nominal polar, the lift fraction $\hat\Lambda_j$ of \eqref{eq:lf} with $\cos\gamma$ set to one, computed with the nominal polar and the estimated thrusts, and the angle of attack $\alpha_j$. These features are the quantities in which the plant parameters appear linearly (Proposition~\ref{prop:id}), so they give the attention a direct handle on them. A linear layer maps the twelve numbers of each sample to a token $\xi_j\in\mathbb R^{d}$ of width $d=\numD$, and a learned position code is added. A learned context token $\xi_0\in\mathbb R^d$ is placed in front, which gives the sequence $(\xi_0,\xi_1,\dots,\xi_L)$, where $\xi_L$ belongs to the latest sample $k$.
 
 \subsection{Plant-inference attention}
-$N$ transformer blocks, each a multi-head self-attention layer and a feed-forward layer with residual connections and pre-layer normalisation~\cite{Vaswani2017}, act on the sequence. The output at the context position, $z_{\mathrm{ctx}}$, and at the last position, $z_L$, are read out. An auxiliary head maps $z_{\mathrm{ctx}}$ to a plant estimate inside the box,
+The attention stacks \numBlocks{} transformer blocks. Each block is a multi-head self-attention layer with \numHeads{} heads and a feed-forward layer, with residual connections and pre-layer normalisation~\cite{Vaswani2017}. Two outputs are read: $z_0$ at the position of the context token and $z_L$ at the position of the latest sample. During training an auxiliary head maps $z_0$ to a plant estimate inside the box,
 \begin{equation}\label{eq:aux}
-\hat\vartheta=\underline\vartheta+(\overline\vartheta-\underline\vartheta)\odot\sigma(\mathrm{MLP}_{\mathrm{aux}}(z_{\mathrm{ctx}})),
+\hat\vartheta=\underline\vartheta+(\overline\vartheta-\underline\vartheta)\odot\sigma\big(\mathrm{MLP}_{\mathrm{aux}}(z_0)\big),
 \end{equation}
-supervised during training to the sampled parameters; it is not used by the command at run time, but it makes the context token an interpretable, testable estimate (Proposition~\ref{prop:id} and Section~\ref{sec:interp}).
+with $\sigma$ the logistic function, and it is supervised to the sampled parameters. The command does not use $\hat\vartheta$; the head makes the context token an estimate that can be tested against the true plant.
+
+The estimate is continuous: the context token does not sort plants into classes. Each parameter has a physical signature in the window. The lift-curve offset and slope set how much the flight path bends for a given dynamic pressure and angle of attack, \eqref{eq:gam}. The attitude-loop rate $\kappa$ sets how fast the pitch follows its setpoint, \eqref{eq:th}. The rotor gain and lag set how fast and how far the flight-path rate moves after a change of the rotor command, and the pusher gain and lag do the same for the acceleration, \eqref{eq:fast}. A parameter is therefore visible when the corresponding input has moved within the last $L$ samples, which is the identifiability condition of Proposition~\ref{prop:id}. Section~\ref{sec:interp} shows that the estimate of each parameter is sharpest exactly at those moments of the hand-off.
 
 \subsection{Bounded policy head}
-The head receives $z_{\mathrm{ctx}}$, $z_L$, the target $\rho_{\mathrm t}$ and the previous command $u_{k-1}$ and returns
+The head receives $z_0$, $z_L$, the target $\rho_{\mathrm t}$ and the previous command $u_{k-1}$ and returns
 \begin{equation}\label{eq:bph}
-u^{\mathrm{NN}}_k=\mathrm{sat}_{\mathcal U}\big(u_{k-1}+\bar\delta\odot\tanh(\mathrm{MLP}(z_{\mathrm{ctx}},z_L,\rho_{\mathrm t},u_{k-1}))\big),
+u^{\mathrm{NN}}_k=\mathrm{sat}_{\mathcal U}\Big(u_{k-1}+\bar\delta\odot\tanh\big(\mathrm{MLP}(z_0,z_L,\rho_{\mathrm t},u_{k-1})\big)\Big).
 \end{equation}
-so that $u^{\mathrm{NN}}_k\in\mathcal U_k$ for every value of the weights: the box and the step bounds of all three commands, the pitch setpoint included, hold by construction. The last layer is initialised at zero, so training starts from the hold policy $u_k=u_{k-1}$.
+Since $|\tanh|\le1$, every component moves by at most its step bound, and the saturation keeps it in the box. Hence $u^{\mathrm{NN}}_k\in\mathcal U_k$ for every value of the weights, for all three commands, the pitch setpoint included. The last layer is initialised at zero, so training starts from the hold policy $u_k=u_{k-1}$.
 
 \subsection{Lift-safety module}\label{sec:lsm}
-The module uses a backup law $\kappa_{\mathrm b}$ built from measured quantities only: the flight-path angle, the measured flight-path rate $\dot\gamma_{\mathrm m}$ and acceleration $\dot V_{\mathrm m}$, the airspeed and the previous command,
+The module uses a backup law $\pi_{\mathrm b}$ built from measured quantities only: the flight-path angle, the measured flight-path rate $\dot\gamma_{\mathrm m}$ and acceleration $\dot V_{\mathrm m}$, the airspeed and the previous command. With the level-off reference $r(\gamma)=\mathrm{sat}_{[\underline r,\overline r]}(-k_\gamma\gamma)$ for the flight-path rate, with gain $k_\gamma$ and reference band $[\underline r,\overline r]$, the backup law is
 \begin{subequations}\label{eq:backup}
 \begin{align}
-\thsp&=\gamma+\tau_{\mathrm b}\min\{r(\gamma),0\}+\alpha_{\mathrm b}(V),\qquad r(\gamma)=\mathrm{sat}_{[\underline r,\overline r]}(-k_\gamma\gamma),\label{eq:bk_th}\\
+\thsp&=\gamma+\tau_{\mathrm b}\min\{r(\gamma),0\}+\alpha_{\mathrm b}(V),\label{eq:bk_th}\\
 T^{\mathrm c}_{\mathrm r}&=T^{\mathrm c}_{\mathrm r,k-1}+\mathrm{sat}_{[-\bar\delta_{\mathrm r},\bar\delta_{\mathrm r}]}\big(k_{\mathrm r}(r(\gamma)-\dot\gamma_{\mathrm m})\big),\label{eq:bk_r}\\
-T^{\mathrm c}_{\mathrm c}&=T^{\mathrm c}_{\mathrm c,k-1}+\mathrm{sat}_{[-\bar\delta_{\mathrm c},\bar\delta_{\mathrm c}]}\big(k_{\mathrm c}(a(V)-\dot V_{\mathrm m})\big),\label{eq:bk_c}\\
-a(V)&=\mathrm{sat}_{[-\bar a,\bar a]}\big(k_V(\mathrm{proj}_{[\underline V_{\mathrm b},\overline V_{\mathrm b}]}(V)-V)\big),\nonumber
+T^{\mathrm c}_{\mathrm c}&=T^{\mathrm c}_{\mathrm c,k-1}+\mathrm{sat}_{[-\bar\delta_{\mathrm c},\bar\delta_{\mathrm c}]}\big(k_{\mathrm c}(a_{\mathrm{ref}}(V)-\dot V_{\mathrm m})\big),\label{eq:bk_c}
 \end{align}
 \end{subequations}
-each saturated to the input box: the pitch setpoint places the wing at the nominal-trim angle of attack of the current airspeed $\alpha_{\mathrm b}(V)$ and, when levelling off from a climb, leads the flight path by $\tau_{\mathrm b}$ seconds of the reference rate $r(\gamma)$, so that a slow attitude loop does not overshoot the angle of attack while the rotors flatten the flight path; the rotors act as a rate-limited integral controller that drives the flight-path rate to the level-off reference; the pusher is the same kind of controller on the measured acceleration, with a reference that is zero inside the airspeed corridor $[\underline V_{\mathrm b},\overline V_{\mathrm b}]$ and pulls the airspeed back from outside, so the backup holds the current airspeed rather than accelerating through the corridor. Nothing in \eqref{eq:backup} depends on $\vartheta$. Let $\Theta_N\subset\Theta$ be a finite plant set containing the vertices of the box and a sample of its interior, $m\in\mathbb R^8_{>0}$ verification margins and $\mathcal C$ the settled neighbourhood of level flight, a band of lift fraction, flight-path angle and rate, angle of attack, airspeed and acceleration.
-\begin{definition}[Certified command, safe set]\label{def:cert}
-For $x$, the previous command $u^-$, a candidate $u$ and a plant $\vartheta$, the backup rollout is $x^{(0)}=F(x,u;\vartheta)$, $x^{(j+1)}=F(x^{(j)},\kappa_{\mathrm b}(x^{(j)},u^{(j)});\vartheta)$ with $u^{(j)}$ the backup commands. The candidate is certified on $\Theta'\subseteq\Theta_N$ if
-\begin{equation}\label{eq:cert}
-c(x^{(j)};\vartheta)\ge m\ \ (j=0,\dots,H_j),\qquad x^{(H_j)}\in\mathcal C\qquad\forall\vartheta\in\Theta',
-\end{equation}
-where $H_j\le H$ is the first step at which every plant is settled. The safe set is $\mathcal S(\Theta')=\{(x,u^-):\ \kappa_{\mathrm b}(x,u^-)\text{ is certified on }\Theta'\}$.
-\end{definition}
-The module returns the network command when it is certified on the current plant set $\Theta'_k$, and otherwise the certified point closest to it on the segment towards an anchor $u_{\mathrm a}$, the hold command $u_{k-1}$ when that is certified (the mildest intervention) and the backup command otherwise,
-\begin{equation}\label{eq:filter}
-\begin{aligned}u_k&=u_{\mathrm a}+\lambda^\star(u^{\mathrm{NN}}_k-u_{\mathrm a}),\\ \lambda^\star&=\max\{\lambda\in[0,1]:\ u_{\mathrm a}+\lambda(u^{\mathrm{NN}}_k-u_{\mathrm a})\text{ certified on }\Theta'_k\},\end{aligned}
-\end{equation}
-found by bisection, with $u_{\mathrm b}=\kappa_{\mathrm b}(x_k,u_{k-1})$ the backup command; when not even $u_{\mathrm b}$ is certified on $\Theta'_k$, the backup command is applied: it remains certified on the true plant, whose rollout is the tail of the previous certificate (Lemma~\ref{lem:rf}), even when other retained plants fail from the current state; these applications are counted in Section~\ref{sec:experiments}. The plant set is contracted online by set-membership with the measurement bound $\varepsilon$,
-\begin{equation}\label{eq:consistent}
-\Theta'_{k+1}=\{\vartheta\in\Theta'_k:\ |F(x_k,u_k;\vartheta)-x_{k+1}|\le\varepsilon\},\qquad \Theta'_0=\Theta_N,
-\end{equation}
-so that plants inconsistent with the observed motion stop constraining the command. Algorithm~\ref{alg:online} lists one sampling period.
+Here $k_{\mathrm r}$ and $k_{\mathrm c}$ are integral gains. The acceleration reference is $a_{\mathrm{ref}}(V)=\mathrm{sat}_{[-a_{\max},a_{\max}]}\big(k_V(\mathrm{sat}_{[\underline V_{\mathrm b},\overline V_{\mathrm b}]}(V)-V)\big)$, with the gain $k_V$, the largest acceleration $a_{\max}$ and the airspeed corridor $[\underline V_{\mathrm b},\overline V_{\mathrm b}]$. Each command is then limited to its step bound around the previous command and saturated to the input box. In the rollouts of the module, the measured rates are those of the plant being rolled out. The pitch setpoint places the wing at the nominal-trim angle of attack $\alpha_{\mathrm b}(V)$ of the current airspeed. When the aircraft levels off from a climb, the setpoint leads the flight path by $\tau_{\mathrm b}$ seconds of the reference rate, so that a slow attitude loop does not overshoot the angle of attack. The rotors act as a rate-limited integral controller that drives the flight-path rate to the level-off reference. The pusher is the same kind of controller on the acceleration; its reference is zero inside the airspeed corridor $[\underline V_{\mathrm b},\overline V_{\mathrm b}]$ and pulls the airspeed back from outside, so the backup holds the current airspeed. Nothing in \eqref{eq:backup} depends on $\vartheta$.
 
-\subsection{Physics-informed training}
-The policy is trained by backpropagation through rollouts of the differentiable model \eqref{eq:model}, Fig.~\ref{fig:training} and Algorithm~\ref{alg:train}. Each episode draws a plant $\vartheta\sim\mathcal U(\Theta)$, an initial trim $\rho_0$, a target $\rho_{\mathrm t}$ (front, back or an arbitrary pair), a gust profile (first-order coloured noise plus an offset) and sensor noise on the window; the rollout $x_{j+1}=F(x_j,\pi_\phi(\mathsf w_j);\vartheta)+w_j$ runs for $N$ steps, $N$ growing from \SI{3}{s} to \SI{15}{s} over the training (curriculum), and the loss is
-\begin{equation}\label{eq:loss}
-\begin{aligned}\mathcal J(\phi)=\sum_{j}\Big[&\sigma\big(\tfrac{|V_j-\rho_{\mathrm t}|-0.3}{0.2}\big)+|V_j-\rho_{\mathrm t}|+w_E\tfrac{P(T_{\mathrm c,j},T_{\mathrm r,j})}{P_0}\\ &+w_B\sum_{i}\mathrm{softplus}\big(-\tfrac{c_i(x_j;\vartheta)}{\epsilon_i}\big)+w_A\|\hat\vartheta_j-\vartheta\|_{\Sigma^{-1}}^2\\ &+w_S\big(\|u_j-u_{j-1}\|_R^2+\mathrm{softplus}(\tfrac{|\gamma_j|-\gamma_0}{\gamma_1})\big)\Big]\Delta,\end{aligned}
+The module certifies a command over a finite plant set $\Theta_N$ that contains the vertices of the box in the fast parameters and the lift-curve offset, samples within half the intervals about the nominal plant and the nominal plant (Section~\ref{sec:platform}). The nominal attitude-loop gain is the upper end of its interval, so some of these samples lie slightly above the box in that parameter. The settled neighbourhood $\mathcal C$ is a band around level flight: lift fraction near one, small flight path, flight-path rate and acceleration, angle of attack in a band and airspeed in a band. The lift fraction and the rates depend on the plant, so membership in $\mathcal C$ is evaluated with the plant of each rollout. The verification margins $\underline c\in\mathbb R^8_{>0}$ are added to the constraints.
+\begin{definition}[Certified command, safe set]\label{def:cert}
+For a state $x$, the previous command $u^-$, a candidate $u$ and a plant $\vartheta$, the backup rollout is $x^{(0)}=F(x,u;\vartheta)$ and $x^{(j+1)}=F(x^{(j)},u^{(j+1)};\vartheta)$ with the backup commands $u^{(j+1)}=\pi_{\mathrm b}(x^{(j)},u^{(j)})$ and $u^{(0)}=u$. The candidate is certified on a set $\Theta'\subseteq\Theta_N$ if
+\begin{equation}\label{eq:cert}
+c(x^{(j)};\vartheta)\ge \underline c\ \ (j=0,\dots,H_\star),\qquad x^{(H_\star)}\in\mathcal C\qquad\forall\vartheta\in\Theta',
 \end{equation}
-a time term (the soft indicator of not yet being at the target plus the distance to it, which carries a gradient far from the target), the energy of the identified power model, a soft barrier on the eight margins, the auxiliary plant loss, and a smoothness term with a preference for level flight ($\gamma_0=4^\circ$, $\gamma_1=2^\circ$) that keeps the learned hand-off from trading height for speed. Gradients flow through the model and the policy; backpropagation is truncated every $100$ steps and the window inputs carry the noise of the estimator. The safety module is not in the training loop, so the network learns to be safe by itself and the module intervenes at run time only where the learned policy would not be; the intervention rate is reported.
+where $H_\star\le H$ is the first step at which the rollouts of all plants of $\Theta'$ are in $\mathcal C$.
+\end{definition}
+The module returns the network command when it is certified on the current plant set $\Theta'_k$. Otherwise it chooses an anchor $u_{\mathrm a}$: the hold command $u_{k-1}$ when that is certified, which is the mildest change, and the backup command $u_{\mathrm b}=\pi_{\mathrm b}(x_k,u_{k-1})$ otherwise. When the anchor is certified, the module searches the segment from the anchor towards the network command for a certified point and returns
+\begin{equation}\label{eq:filter}
+\begin{aligned}u_k&=u_{\mathrm a}+\omega_{\mathrm{lo}}(u^{\mathrm{NN}}_k-u_{\mathrm a}),\qquad \omega_{\mathrm{lo}}\le\omega^\star,\\ \omega^\star&=\max\{\omega\in[0,1]:\ u_{\mathrm a}+\omega(u^{\mathrm{NN}}_k-u_{\mathrm a})\text{ certified on }\Theta'_k\},\end{aligned}
+\end{equation}
+where $\omega^\star$ is the largest certified fraction and $\omega_{\mathrm{lo}}$ is found by $n_{\mathrm b}$ bisection steps (Algorithm~\ref{alg:online}). The bisection starts from the anchor at $\omega=0$, which is certified, and from the network command at $\omega=1$, which is not. Each step tests the midpoint and keeps a certified lower end and a rejected upper end. The returned fraction $\omega_{\mathrm{lo}}$ is therefore certified. When all $n_{\mathrm b}$ steps run, the fraction $\omega_{\mathrm{lo}}+2^{-n_{\mathrm b}}$ is not, and if the certified fractions form one interval, $\omega^\star-\omega_{\mathrm{lo}}<2^{-n_{\mathrm b}}$. The analysis of Section~\ref{sec:analysis} uses only that the returned command is certified or is the backup command, not how close $\omega_{\mathrm{lo}}$ is to $\omega^\star$. When not even $u_{\mathrm b}$ is certified on $\Theta'_k$, the backup command is applied: for exact states the next state then lies on the backup trajectory that the previous step made safe for the true plant (Lemma~\ref{lem:rf}, under Assumption~\ref{ass:settle}). The plant set is contracted online by set membership: a plant whose prediction of the last step disagrees with the measured state by more than the error bound is removed,
+\begin{equation}\label{eq:consistent}
+\Theta'_{k+1}=\{\vartheta\in\Theta'_k:\ |F(x_k,u_k;\vartheta)-x_{k+1}|\le\bar\nu\},\qquad \Theta'_0=\Theta_N.
+\end{equation}
+If fewer than $n_{\min}=32$ plants of the online set would remain, the set is not contracted at that step, which guards against a measurement outlier. Plants that the observed motion rules out thus stop constraining the command. Fig.~\ref{fig:cert} shows one certificate from the front transition of the identified aircraft, and Algorithm~\ref{alg:online} lists one sampling period. The rollouts of all plants are computed in one compiled loop, which gives the update times of Section~\ref{sec:time}. A safe command is available at every instant (a certified anchor or the backup command), so the bisection can also be stopped at a deadline without losing the guarantee.
+\begin{figure*}[t]\centering\includegraphics[width=\textwidth]{fig03_cert.pdf}
+\caption{A certificate of the lift-safety module, \SI{\certT}{s} into the front transition of the identified aircraft ($V=\SI{\certV}{m/s}$, $\alpha=\certAl^\circ$), with \certN{} plants in the consistent set. (a) The network command asks for a pitch setpoint of $\certThNN^\circ$; for \certBad{} plants with a slow attitude loop the backup rollout from the predicted next state crosses the pitch bound plus its margin (red), so the command is rejected. (b) The returned command, a pitch setpoint of $\certThU^\circ$, keeps every rollout inside the bound. (c) Along the same rollouts the lift fraction stays above $1-K_L$ (shaded bound) and every rollout enters the settled band of $\mathcal C$.}\label{fig:cert}
+\end{figure*}
+
+\subsection{Physics-informed training}\label{sec:training}
+The policy is trained by backpropagation through rollouts of the differentiable model \eqref{eq:model}, as shown in Fig.~\ref{fig:training} and Algorithm~\ref{alg:train}. Each episode draws a plant $\vartheta$ uniformly from $\Theta$, a start airspeed $\rho_{\mathrm s}$ and a target $\rho_{\mathrm t}$ (a front transition, a back transition or an arbitrary pair). It also draws a gust profile $w_{\mathrm g,j}$ (first-order coloured noise plus an offset, standard deviation \SI{1}{m/s}) and sensor noise on the window. The rollout $x_{j+1}=F(x_j,\pi_\phi(\mathsf w_j);\vartheta,w_{\mathrm g,j})$ runs for $N$ steps, and $N\Delta$ grows from \SI{3}{s} to \SI{20}{s} over the first $60\%$ of the iterations. The loss sums five terms over the steps of the rollout, weighted by $w_E$, $w_B$, $w_A$ and $w_S$, with $\mathrm{softplus}(y)=\ln(1+e^y)$ and $\sigma$ the logistic function,
+\begin{equation}\label{eq:loss}
+\begin{aligned}\mathcal J(\phi)=\sum_{j}\Big[&\sigma\big(\tfrac{|V_j-\rho_{\mathrm t}|-0.3}{0.2}\big)+|V_j-\rho_{\mathrm t}|+w_E\tfrac{T_{\mathrm r,j}+T_{\mathrm c,j}V_j}{P_0}\\ &+w_B\sum_{i}\mathrm{softplus}\big(-\tfrac{\tilde c_i(x_j;\vartheta)}{h_i}\big)+\tfrac{w_A}{10}\big\|(\hat\vartheta_j-\vartheta)\oslash(\overline\vartheta-\underline\vartheta)\big\|^2\\ &+w_S\Big(\|(u_j-u_{j-1})\oslash u_{\mathrm s}\|^2+\mathrm{softplus}\big(\tfrac{|\gamma_j|-4^\circ}{2^\circ}\big)\Big)\Big]\Delta.\end{aligned}
+\end{equation}
+The first term is a time term: the soft indicator of not yet being at the target plus the distance to it, which keeps a gradient far from the target. The second is an energy proxy, the rotor thrust plus the pusher power, scaled by $P_0=\SI{1500}{W}$. The third is a soft barrier on the seven margins $\tilde c_i$ of the lift fraction, the angles and the sink rate. These use stricter levels than the module, a lift fraction of $0.85$ and a sink-rate limit of \SI{0.2}{rad/s}, with scales $h_i$ of $0.04$ for the lift fraction, $2^\circ$ for the angles and \SI{0.05}{rad/s} for the sink rate. The fourth is the plant-head loss. The fifth penalises command changes, scaled by $u_{\mathrm s}=(\SI{0.5}{rad},\SI{30}{N},\SI{120}{N})$, and adds a preference for level flight beyond $4^\circ$ of flight-path angle that keeps the learned hand-off from trading height for speed. Gradients flow through the model and through the policy. Backpropagation is truncated every 150 steps, and the window carries the noise of the estimator. Every 50 iterations from the first quarter on, the bare policy is evaluated on a fixed validation set of \SI{20}{s} transitions, and the weights with the best validation score are kept. The safety module is not part of training: the network learns to fly safely by itself, and the module intervenes at run time only where the learned policy would not be safe.
+\begin{figure*}[t]\centering\includegraphics[width=\textwidth]{fig02_training.pdf}
+\caption{Physics-informed training. (1) An episode draws a plant from the identified box, a gust profile, sensor noise, a start airspeed and a target. (2) The identified model is rolled out with the policy in the loop; gradients pass through the model and the policy. (3) The loss collects a time term, an energy proxy, soft margins, the plant-head loss and a smoothness term. (4) The weights are updated with Adam, and the weights with the best validation score are kept.}\label{fig:training}
+\end{figure*}
 
 \begin{algorithm}[t]\caption{Physics-informed training of HOT}\label{alg:train}\begin{algorithmic}[1]
-\Require model $F$ \eqref{eq:model}, box $\Theta$, iterations $I$, batch $B$, curriculum $N(i)$, weights $(w_E,w_B,w_A,w_S)$, learning rate $\eta$, truncation $N_{\mathrm{tr}}$
-\State $\phi\leftarrow$ random weights with the last layer of the head at zero (hold policy \eqref{eq:bph}); $\phi^\star\leftarrow\phi$; $s^\star\leftarrow\infty$
+\Require model $F$ \eqref{eq:model}, box $\Theta$, iterations $I$, batch $B$, horizon schedule $N(i)$, weights $(w_E,w_B,w_A,w_S)$, learning-rate schedule, truncation $N_{\mathrm{tr}}$
+\State $\phi\leftarrow$ random weights, last layer of the head at zero (hold policy); $\phi^\star\leftarrow\phi$; $s^\star_{\mathrm{val}}\leftarrow\infty$
 \For{$i=1,\dots,I$}
   \State $N\leftarrow N(i)$; $\mathcal J\leftarrow0$
   \For{$b=1,\dots,B$}
-    \State sample $\vartheta_b\sim\mathcal U(\Theta)$, $\rho_0$, $\rho_{\mathrm t}$, a gust profile $w_{0:N-1}$ and window noise $\nu_{0:N-1}$; $x_0\leftarrow x^{\mathrm t}(\rho_0)$; fill the window $\mathsf w_0$ with $(x_0,u^{\mathrm t}(\rho_0))$
+    \State draw $\vartheta_b\sim\mathrm{Unif}(\Theta)$, $\rho_{\mathrm s}$, $\rho_{\mathrm t}$, gusts $w_{\mathrm g,0:N-1}$, window noise $\nu^{\mathrm s}_{0:N-1}$
+    \State $x_0\leftarrow x^{\mathrm t}(\rho_{\mathrm s})$; fill the window $\mathsf w_0$ with $(x_0,u^{\mathrm t}(\rho_{\mathrm s}))$
     \For{$j=0,\dots,N-1$}
-      \State $u_j\leftarrow\pi_\phi(\mathsf w_j+\nu_j)$ by \eqref{eq:bph}; $x_{j+1}\leftarrow F(x_j,u_j;\vartheta_b)+w_j$; shift $(x_{j+1},u_j)$ into $\mathsf w_{j+1}$
-      \State $\mathcal J\leftarrow\mathcal J+$ the summand of \eqref{eq:loss} at $j$; \textbf{if} $j\bmod N_{\mathrm{tr}}=0$ \textbf{then} detach $x_{j+1}$ and $\mathsf w_{j+1}$ from the graph
-      \State \textbf{if} $x_{j+1}\notin\mathcal X$ \textbf{then} freeze the episode ($x_{j'}\leftarrow x_{j+1}$ for $j'>j$)
+      \State $u_j\leftarrow\pi_\phi(\mathsf w_j+\nu^{\mathrm s}_j)$ by \eqref{eq:bph}; $x_{j+1}\leftarrow F(x_j,u_j;\vartheta_b,w_{\mathrm g,j})$
+      \State shift $(x_{j+1},u_j)$ into $\mathsf w_{j+1}$; $\mathcal J\leftarrow\mathcal J+$ summand $j$ of \eqref{eq:loss}
+      \State \textbf{if} $(j+1)\bmod N_{\mathrm{tr}}=0$ \textbf{then} detach $x_{j+1}$, $\mathsf w_{j+1}$ from the graph
+      \State \textbf{if} the rollout has diverged \textbf{then} freeze it for $j'>j$
     \EndFor
   \EndFor
-  \State $g\leftarrow\nabla_\phi\mathcal J/B$; $g\leftarrow g\min\{1,1/\|g\|\}$; $\phi\leftarrow\mathrm{Adam}(\phi,g,\eta_i)$ with cosine decay of $\eta_i$
+  \State $G\leftarrow\nabla_\phi\mathcal J/B$; $G\leftarrow G\min\{1,1/\|G\|\}$; $\phi\leftarrow\mathrm{Adam}(\phi,G)$ at the learning rate of iteration $i$
   \If{$i\ge I/4$ and $i\bmod50=0$}
-    \State $s\leftarrow$ mean time to target plus violation rate of $\pi_\phi$ on the validation set; \textbf{if} $s<s^\star$ \textbf{then} $\phi^\star\leftarrow\phi$; $s^\star\leftarrow s$
+    \State $s_{\mathrm{val}}\leftarrow$ validation score of $\pi_\phi$; \textbf{if} $s_{\mathrm{val}}<s^\star_{\mathrm{val}}$ \textbf{then} $\phi^\star\leftarrow\phi$, $s^\star_{\mathrm{val}}\leftarrow s_{\mathrm{val}}$
   \EndIf
 \EndFor
-\State \Return $\phi^\star$; compute the Lipschitz bound \eqref{eq:lip}; verify Definition~\ref{def:dec} on the grid
+\State \Return $\phi^\star$
 \end{algorithmic}\end{algorithm}
-\begin{algorithm}[t]\caption{HOT with the lift-safety module, online loop}\label{alg:online}\begin{algorithmic}[1]
-\Require weights $\phi^\star$, plant set $\Theta_N$, backup $\kappa_{\mathrm b}$, horizon $H$, margins $m$, settled set $\mathcal C$, bound $\varepsilon$, bisection depth $n_{\mathrm b}$
-\Function{Cert}{$x,u^-,u,\Theta'$}\Comment{certificate \eqref{eq:cert}, vectorised over $\Theta'$}
-  \State $X\leftarrow\{F(x,u;\vartheta):\vartheta\in\Theta'\}$; $U\leftarrow u$
+\begin{algorithm}[t]\caption{HOT with the lift-safety module, one loop per sampling period}\label{alg:online}\begin{algorithmic}[1]
+\Require weights $\phi^\star$, plant set $\Theta_N$, backup $\pi_{\mathrm b}$, horizon $H$, margins $\underline c$, settled neighbourhood $\mathcal C$, bound $\bar\nu$, bisection depth $n_{\mathrm b}$
+\Function{Cert}{$x,u,\Theta'$}\Comment{certificate \eqref{eq:cert}, all plants at once}
+  \State $X_\vartheta\leftarrow F(x,u;\vartheta)$, $U_\vartheta\leftarrow u$ for all $\vartheta\in\Theta'$
   \For{$j=0,\dots,H-1$}
-    \State \textbf{if} $\min_{\vartheta}\min_i\big(c_i(X_\vartheta;\vartheta)-m_i\big)<0$ \textbf{then} \Return false
+    \State \textbf{if} $\min_{\vartheta,i}\big(c_i(X_\vartheta;\vartheta)-\underline c_i\big)<0$ \textbf{then} \Return false
     \State \textbf{if} $X_\vartheta\in\mathcal C$ for all $\vartheta\in\Theta'$ \textbf{then} \Return true
-    \State $U\leftarrow\kappa_{\mathrm b}(X,U)$ by \eqref{eq:backup}; $X\leftarrow\{F(X_\vartheta,U_\vartheta;\vartheta)\}$
+    \State $U_\vartheta\leftarrow\pi_{\mathrm b}(X_\vartheta,U_\vartheta)$; $X_\vartheta\leftarrow F(X_\vartheta,U_\vartheta;\vartheta)$ for all $\vartheta$
   \EndFor
-  \State \Return $\big[\min_{\vartheta}\min_i(c_i(X_\vartheta;\vartheta)-m_i)\ge0\big]\wedge\big[X_\vartheta\in\mathcal C\ \forall\vartheta\big]$
+  \State \Return true if $c(X_\vartheta;\vartheta)\ge \underline c$ and $X_\vartheta\in\mathcal C$ for all $\vartheta$, else false
 \EndFunction
-\State $\Theta'_0\leftarrow\Theta_N$; $u_{-1}\leftarrow u^{\mathrm t}(\rho_0)$; fill the window with the trim
-\For{$k=0,1,2,\dots$}\Comment{one sampling period $\Delta$}
-  \State read $x_k$, $\dot\gamma_{\mathrm m,k}$, $\dot V_{\mathrm m,k}$ from the estimator
-  \State \textbf{if} $k>0$ \textbf{then} $\Theta'_k\leftarrow\{\vartheta\in\Theta'_{k-1}:\ |F(x_{k-1},u_{k-1};\vartheta)-x_k|\le\varepsilon\}$ by \eqref{eq:consistent}, kept if it has at least $n_{\min}$ elements
-  \State shift $(x_k,u_{k-1})$ into the window $\mathsf w_k$; $u^{\mathrm{NN}}_k\leftarrow\pi_{\phi^\star}(\mathsf w_k)$ by \eqref{eq:bph}
-  \If{\Call{Cert}{$x_k,u_{k-1},u^{\mathrm{NN}}_k,\Theta'_k$}}
+\State $\Theta'_0\leftarrow\Theta_N$; $u_{-1}\leftarrow$ trim command of the start airspeed; fill the window with the trim
+\For{$k=0,1,2,\dots$}
+  \State read $x_k$, $\dot\gamma_{\mathrm m,k}$, $\dot V_{\mathrm m,k}$ from the autopilot
+  \State \textbf{if} $k>0$ \textbf{then} contract $\Theta'_k$ by \eqref{eq:consistent} (keep at least $n_{\min}$ plants)
+  \State shift $(x_k,u_{k-1})$ into $\mathsf w_k$; $u^{\mathrm{NN}}_k\leftarrow\pi_{\phi^\star}(\mathsf w_k)$ by \eqref{eq:bph}
+  \If{\Call{Cert}{$x_k,u^{\mathrm{NN}}_k,\Theta'_k$}}
     \State $u_k\leftarrow u^{\mathrm{NN}}_k$
   \Else
-    \State $u_{\mathrm b}\leftarrow\kappa_{\mathrm b}(x_k,u_{k-1})$ by \eqref{eq:backup}
-    \State \textbf{if} \Call{Cert}{$x_k,u_{k-1},u_{k-1},\Theta'_k$} \textbf{then} $u_{\mathrm a}\leftarrow u_{k-1}$ \textbf{else} $u_{\mathrm a}\leftarrow u_{\mathrm b}$\Comment{anchor of \eqref{eq:filter}}
-    \If{$u_{\mathrm a}=u_{\mathrm b}$ and not \Call{Cert}{$x_k,u_{k-1},u_{\mathrm b},\Theta'_k$}}
-      \State $u_k\leftarrow u_{\mathrm b}$\Comment{certified on the true plant by Lemma~\ref{lem:rf}}
+    \State $u_{\mathrm b}\leftarrow\pi_{\mathrm b}(x_k,u_{k-1})$ by \eqref{eq:backup}
+    \State \textbf{if} \Call{Cert}{$x_k,u_{k-1},\Theta'_k$} \textbf{then} $u_{\mathrm a}\leftarrow u_{k-1}$ \textbf{else} $u_{\mathrm a}\leftarrow u_{\mathrm b}$
+    \If{$u_{\mathrm a}=u_{\mathrm b}$ and not \Call{Cert}{$x_k,u_{\mathrm b},\Theta'_k$}}
+      \State $u_k\leftarrow u_{\mathrm b}$\Comment{safe for the true plant, Lemma~\ref{lem:rf}}
     \Else
-      \State $\lambda_{\mathrm{lo}}\leftarrow0$; $\lambda_{\mathrm{hi}}\leftarrow1$
+      \State $\omega_{\mathrm{lo}}\leftarrow0$; $\omega_{\mathrm{hi}}\leftarrow1$
       \For{$i=1,\dots,n_{\mathrm b}$}
-        \State $\lambda\leftarrow(\lambda_{\mathrm{lo}}+\lambda_{\mathrm{hi}})/2$; \textbf{if} \Call{Cert}{$x_k,u_{k-1},u_{\mathrm a}+\lambda(u^{\mathrm{NN}}_k-u_{\mathrm a}),\Theta'_k$} \textbf{then} $\lambda_{\mathrm{lo}}\leftarrow\lambda$ \textbf{else} $\lambda_{\mathrm{hi}}\leftarrow\lambda$
+        \State $\omega\leftarrow(\omega_{\mathrm{lo}}+\omega_{\mathrm{hi}})/2$; $v\leftarrow u_{\mathrm a}+\omega(u^{\mathrm{NN}}_k-u_{\mathrm a})$
+        \State \textbf{if} \Call{Cert}{$x_k,v,\Theta'_k$} \textbf{then} $\omega_{\mathrm{lo}}\leftarrow\omega$ \textbf{else} $\omega_{\mathrm{hi}}\leftarrow\omega$
       \EndFor
-      \State $u_k\leftarrow u_{\mathrm a}+\lambda_{\mathrm{lo}}(u^{\mathrm{NN}}_k-u_{\mathrm a})$
+      \State $u_k\leftarrow u_{\mathrm a}+\omega_{\mathrm{lo}}(u^{\mathrm{NN}}_k-u_{\mathrm a})$
     \EndIf
   \EndIf
-  \State send $\theta_{\mathrm{sp},k}$ and $T^{\mathrm c}_{\mathrm r,k}$ to the attitude loop as an attitude target with collective and $T^{\mathrm c}_{\mathrm c,k}$ to the pusher; store $u_k$
+  \State send $\theta_{\mathrm{sp},k}$ and $T^{\mathrm c}_{\mathrm r,k}$ as attitude target and collective, $T^{\mathrm c}_{\mathrm c,k}$ to the pusher
 \EndFor
 \end{algorithmic}\end{algorithm}
-\begin{figure*}[t]\centering\includegraphics[width=\textwidth]{fig02_training.pdf}
-\caption{Physics-informed training: domain randomisation over the box, gusts, noise, trims and targets; differentiable rollout of the identified model with the policy in the loop; loss terms; backpropagation through time with a horizon curriculum.}\label{fig:training}
-\end{figure*}

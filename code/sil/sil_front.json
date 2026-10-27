@@ -1,13 +1,17 @@
 {
- "t_done": 17.544000000000004,
- "n_upd": 377,
- "upd_ms_mean": 92.25486086225088,
- "upd_ms_max": 242.87483301304746,
+ "t_done": 13.688000000000002,
+ "speed": 1.0,
+ "n_upd": 314,
+ "upd_ms_mean": 15.63803491738842,
+ "upd_ms_p99": 16.81859732903831,
+ "upd_ms_max": 800.869499995315,
  "sim_latency_ms_mean": 0.0,
  "stats": {
-  "checks": 377,
+  "checks": 314,
   "interventions": 0,
   "unverified_backup": 0,
-  "steps": 377
+  "steps": 314,
+  "certificates": 314,
+  "deadline_hits": 0
  }
 }
