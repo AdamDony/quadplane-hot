@@ -6,7 +6,8 @@ Controller, lift-safety module, physics-informed training, baselines, evaluation
 software-in-the-loop set-up with its logs, figure sources and article sources of
 
 > M. N.-A.-A. Dony and M. A. Islam, "Safe longitudinal hand-off control of a quadplane VTOL across an uncertain plant family
-> with a history-conditioned transformer," *Neurocomputing* (revision 1), 2026. Version of the article: tag `v1.1`.
+> with a history-conditioned transformer," *Neurocomputing*, vol. 714, 135783, 2027.
+> [doi:10.1016/j.neucom.2026.135783](https://doi.org/10.1016/j.neucom.2026.135783). Version of the article: tag `v1.1`.
 
 Every number, table and figure of the article is produced by the scripts in this repository from the files in `results/`,
 `figdata/` and `code/runs/`; the commands below regenerate them. The telemetry of the identification flight and the CFD data
